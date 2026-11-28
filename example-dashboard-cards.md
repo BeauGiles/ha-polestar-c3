@@ -529,7 +529,7 @@ button_cards:
             - entity: sensor.polestar_VIN_time_to_full_charge
               name: Time to full
             - entity: sensor.polestar_VIN_time_to_target_charge
-              name: Time to target
+              name: Time to charge for trip
             - entity: sensor.polestar_VIN_time_to_minimum_soc
               name: Time to minimum
         - type: entities
