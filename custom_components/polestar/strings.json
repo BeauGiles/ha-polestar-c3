@@ -485,7 +485,7 @@
         "name": "Time to minimum SoC"
       },
       "time_to_target": {
-        "name": "Time to target charge"
+        "name": "Time to charge for trip"
       },
       "trip_meter_auto": {
         "name": "Trip meter (auto)"
