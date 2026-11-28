@@ -93,7 +93,7 @@
         "name": "Online"
       },
       "charge_now": {
-        "name": "Charge now"
+        "name": "Charging schedule overridden"
       },
       "battery_thermal_event": {
         "name": "Battery thermal event"

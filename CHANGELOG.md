@@ -6,6 +6,10 @@ Dates are 2026.
 
 ## Unreleased
 
+### Changed
+
+- The Charge now binary sensor is now called Charging schedule overridden, which says what it shows: on while charging was started in spite of the charging schedule. Off while the car charges normally. The entity ID is unchanged.
+
 ## 0.6.2 (28 November)
 
 ### Fixed
