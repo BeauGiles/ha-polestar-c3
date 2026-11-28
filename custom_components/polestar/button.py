@@ -12,7 +12,6 @@ from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
 from polestar_api.models.honkflash import HonkFlashAction
-from polestar_api.models.locks import LockAlarmLevel
 
 from .const import DOMAIN
 from .entity import PolestarEntity, async_filter_supported_entities, async_remove_registered_entities
