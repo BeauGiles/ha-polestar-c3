@@ -126,8 +126,12 @@ def _encode_timer(timer: ParkingClimateTimer) -> bytes:
     return payload
 
 
-def _decode_set_timer_status(data: bytes) -> int:
-    """Decode a SetTimers status update and raise on backend errors."""
+def _decode_timer_status(data: bytes, failure: str = "Parking climate timer update failed") -> int:
+    """Decode a SetTimers or DeleteTimer reply status and raise on backend errors.
+
+    Both replies are ``{1 id, 2 vin, 3 status, 4 message}`` with the same Status enum
+    (SetParkingClimateTimersResponse and DeleteParkingClimateTimerResponse in the app).
+    """
     raw = decode(
         data,
         {
@@ -139,17 +143,8 @@ def _decode_set_timer_status(data: bytes) -> int:
     )
     status = raw.get("status", 0)
     if status not in _SUCCESS_STATUSES:
-        message = raw.get("message") or "Parking climate timer update failed"
+        message = raw.get("message") or failure
         raise ApiError(message, status_code=status)
-    return status
-
-
-def _decode_delete_status(data: bytes) -> int:
-    """Decode a delete response status and raise on backend errors."""
-    raw = decode(data, {1: ("status", "int32")})
-    status = raw.get("status", 0)
-    if status == 0:
-        raise ApiError("Parking climate timer delete failed", status_code=status)
     return status
 
 
@@ -301,7 +296,7 @@ class ParkingClimateTimerServiceClient:
                     wrap_chronos(self._vin, payload),
                     metadata=metadata,
                 ):
-                    final_status = _decode_set_timer_status(data)
+                    final_status = _decode_timer_status(data)
         except TimeoutError:
             pass
         return final_status
@@ -313,6 +308,7 @@ class ParkingClimateTimerServiceClient:
             {"timer_id": timer_id},
         )
         metadata = await self._metadata()
+        final_status = 0
         try:
             async with asyncio.timeout(_STREAM_TIMEOUT):
                 async for data in grpc_call.unary_stream(
@@ -321,10 +317,10 @@ class ParkingClimateTimerServiceClient:
                     wrap_chronos(self._vin, payload),
                     metadata=metadata,
                 ):
-                    return _decode_delete_status(data)
+                    final_status = _decode_timer_status(data, "Parking climate timer delete failed")
         except TimeoutError:
             pass
-        return 0
+        return final_status
 
     async def get_timer_settings(self) -> ParkingClimateTimerSettings:
         """Get the default climate settings for parking climate timers."""
