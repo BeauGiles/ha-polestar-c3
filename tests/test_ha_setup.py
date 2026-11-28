@@ -123,6 +123,7 @@ def _load_component(monkeypatch):
     )
     _stub_module(monkeypatch, f"{package_name}.coordinator", PolestarCoordinator=FakeCoordinator)
     _stub_module(monkeypatch, f"{package_name}.demo", DemoVehicle=object)
+    _stub_module(monkeypatch, f"{package_name}.utils", local_utc_offset_minutes=lambda: 660)
     _stub_module(
         monkeypatch,
         f"{package_name}.services",

@@ -60,6 +60,7 @@ Reports of what works and what doesn't on your model are welcome. Please [open a
 | Engine coolant low | ✅ | ✅ |
 | Oil level (combustion cars) | ➖ | ◐ |
 | Climate active, status and time remaining | ✅ | ✅ |
+| Engine remote start status, why a start was refused | ➖ | 🧪 ◐ |
 | Cabin PM2.5 | ✅ | ✅ |
 | Air purification last cycle¹⁰ | ✅ | ✅ |
 | Software version | ✅ | ✅ |
@@ -90,7 +91,7 @@ Reports of what works and what doesn't on your model are welcome. Please [open a
 | Start and stop climate | ✅ | ✅ |
 | Climate target temperature | ◐ | ◐ |
 | Seat and steering wheel heating | ◐ | 🧪 ◐ |
-| Engine remote start¹² | ➖ | ✅ |
+| Engine remote start and stop, run time¹² | ➖ | 🧪 ◐ |
 | Air purification | ✅ | ✅ |
 | Target SoC, charging amp limit | ✅ | ✅ |
 | Target SoC mode (daily, long trip, custom) | ◐ | 🧪 ◐ |
@@ -101,7 +102,7 @@ Reports of what works and what doesn't on your model are welcome. Please [open a
 | Manage saved charge locations (services) | ✅ | ➖ |
 
 11. Cars with an opening sunroof. All Polestars have a fixed glass roof.
-12. On an electric car it starts the cabin climate.
+12. Petrol, diesel and plug-in hybrid cars that report it. Hidden on electric cars.
 
 ### Behaviour
 

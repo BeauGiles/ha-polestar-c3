@@ -22,3 +22,18 @@ def test_a_refused_delete_raises_with_the_server_message():
         _decode_timer_status(_reply(6, "car offline"), "Parking climate timer delete failed")
     with pytest.raises(ApiError, match="delete failed"):
         _decode_timer_status(_reply(0), "Parking climate timer delete failed")
+
+
+def test_chronos_requests_carry_the_provided_time_zone():
+    from polestar_api.codec import decode
+    from polestar_api.services import chronos
+
+    try:
+        chronos.set_utc_offset_provider(lambda: 660)
+        request = decode(chronos.build_chronos_request("LPSVSEDEEML000000"), {4: ("time_zone", "message")})
+        assert decode(request["time_zone"], {1: ("offset", "int32")}) == {"offset": 660}
+        chronos.set_utc_offset_provider(lambda: -300)
+        request = decode(chronos.build_chronos_request("LPSVSEDEEML000000"), {4: ("time_zone", "message")})
+        assert decode(request["time_zone"], {1: ("offset", "int32")}) == {"offset": -300}
+    finally:
+        chronos.set_utc_offset_provider(None)

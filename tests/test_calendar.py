@@ -156,3 +156,34 @@ async def test_update_event_reads_home_assistant_start_key(monkeypatch):
             weekdays=(Weekday.FRIDAY,),
         )
     ]
+
+
+@pytest.mark.asyncio
+async def test_create_event_replaces_a_timer_switched_off_in_the_app(monkeypatch):
+    # The XC40 / Polestar app can leave a timer in a slot switched off. It has no event, so creating one must
+    # replace it rather than fail with "slot already in use".
+    calendar = _load_calendar(monkeypatch)
+    off = ParkingClimateTimer(timer_id="timer-off", index=1, ready_at_hour=13, ready_at_minute=0, activated=False,
+                              weekdays=(Weekday.SATURDAY,))
+    coordinator = FakeCoordinator((off,))
+    entity = calendar.PolestarParkingClimateTimerCalendar(coordinator, 1)
+
+    # Wednesday 06:30
+    await entity.async_create_event(**_event(datetime(2026, 12, 2, 6, 30, tzinfo=timezone.utc)))
+
+    assert coordinator.set_timers == [
+        ParkingClimateTimer(timer_id="timer-off", index=1, ready_at_hour=6, ready_at_minute=30, activated=True,
+                            repeat=False, weekdays=(Weekday.WEDNESDAY,))
+    ]
+
+
+@pytest.mark.asyncio
+async def test_create_event_refuses_a_slot_with_a_timer_that_is_on(monkeypatch):
+    calendar = _load_calendar(monkeypatch)
+    on = ParkingClimateTimer(timer_id="timer-on", index=0, ready_at_hour=7, ready_at_minute=0, activated=True)
+    coordinator = FakeCoordinator((on,))
+    entity = calendar.PolestarParkingClimateTimerCalendar(coordinator, 0)
+
+    with pytest.raises(Exception, match="already in use"):
+        await entity.async_create_event(**_event(datetime(2026, 12, 2, 6, 30, tzinfo=timezone.utc)))
+    assert coordinator.set_timers == []
