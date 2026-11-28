@@ -48,6 +48,7 @@ Reports of what works and what doesn't on your model are welcome. Please [open a
 | Central lock, boot lock | ✅ | ✅ |
 | Alarm triggered, In use, Online, Connection, unavailable reason | ✅ | ✅ |
 | Odometer, trip meters, average consumption, average speed (manual and auto trip) | ✅ | ✅ |
+| Fuel amount, fuel level, fuel range, average fuel consumption (petrol and plug-in hybrid cars) | ➖ | 🧪 |
 | Outside temperature | ✅ | ✅ |
 | Service required (with urgency), days, distance and engine hours to service | ✅ | ✅ |
 | Service plan (prepaid service contract: products, end dates, mileage limits) | 🧪 | ➖ |
