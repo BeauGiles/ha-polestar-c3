@@ -74,6 +74,7 @@ Reports of what works and what doesn't on your model are welcome. Please [open a
 | Open and close boot (power tailgate) | ✅ | ✅ |
 | Flash lights, horn, lights and horn | ✅ | ✅ |
 | Open and close all windows | ✅ | ✅ |
+| Open and close the sunroof (cars with an opening sunroof) | ➖ | 🧪 |
 | Start and stop climate | ✅ | ✅ |
 | Climate target temperature | ◐ | ◐ |
 | Seat and steering wheel heating | ◐ | 🧪 ◐ |
