@@ -39,7 +39,7 @@ Reports of what works and what doesn't on your model are welcome. Please [open a
 | Charge port², plugged in | ✅ | ✅ |
 | Charging schedule overridden³ | ✅ | ✅ |
 | Last charging error⁴ | ✅ | ✅ |
-| Saved charge locations, "at charge location" | ✅ | ➖ |
+| Saved charge locations, "at charge location" | ✅ | 🧪 ◐ |
 | Location, with address | ✅ | ✅ |
 | Parked location | ✅ | ➖ |
 | Altitude, heading, speed⁵ | ◐ | ➖ |
@@ -93,9 +93,10 @@ Reports of what works and what doesn't on your model are welcome. Please [open a
 | Engine remote start¹² | ➖ | ✅ |
 | Air purification | ✅ | ✅ |
 | Target SoC, charging amp limit | ✅ | ✅ |
+| Target SoC mode (daily, long trip, custom) | ◐ | 🧪 ◐ |
 | Charging schedule: switch, start and end times | ✅ | ✅ |
 | Start and stop charging | ✅ | ✅ |
-| Parking climate timers (calendars) | ✅ | ➖ |
+| Parking climate timers (calendars) | ✅ | 🧪 |
 | Software update: schedule, install, cancel | ✅ | 🧪 |
 | Manage saved charge locations (services) | ✅ | ➖ |
 
