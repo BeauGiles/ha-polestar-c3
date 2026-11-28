@@ -33,7 +33,7 @@ Reports of what works and what doesn't on your model are welcome. Please [open a
 | --- | :---: | :---: |
 | State of charge, range | ✅ | ✅ |
 | Charging status, power, current, voltage, charger connection | ✅ | ✅ |
-| Charging type, charger power status | ✅ | 🧪 |
+| Charging type, charger power status | ✅ | ✅ |
 | Time to full charge | ✅ | ✅ |
 | Time to target charge and to minimum SoC | ✅ | 🧪 |
 | Charge port (hidden on Polestar 2, XC40 and C40, where it always reads closed), plugged in | ✅ | ✅ |
