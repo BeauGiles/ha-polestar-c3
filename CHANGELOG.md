@@ -6,6 +6,10 @@ Dates are 2026.
 
 ## Unreleased
 
+### Fixed
+
+- Deleting a parking climate timer read the reply's request ID as its status, so a delete the car refused (offline, busy) was reported as done. The status is now read from the right field, and a refused delete shows the reason, as setting a timer already did.
+
 ## 0.6.3 (29 November)
 
 ### Changed
