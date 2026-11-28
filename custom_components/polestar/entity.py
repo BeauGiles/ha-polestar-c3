@@ -16,7 +16,7 @@ from .const import DOMAIN
 from .coordinator import PolestarCoordinator
 
 if TYPE_CHECKING:
-    from polestar_api.vehicle import Vehicle
+    pass
 
 
 class OptimisticStateMixin:

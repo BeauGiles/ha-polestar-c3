@@ -20,7 +20,6 @@ from polestar_api.models.climatization import HeatingIntensity
 from polestar_api.models.parking_climate_timer import (
     BatteryPreconditioning,
     ParkingClimateTimerSettings,
-    SeatHeatingSettings,
 )
 
 PARALLEL_UPDATES = 1

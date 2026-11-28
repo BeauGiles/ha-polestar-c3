@@ -15,7 +15,7 @@ from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from homeassistant.helpers.restore_state import RestoreEntity
 
 from .const import DOMAIN
-from .coordinator import PolestarCoordinator, PolestarVehicleData
+from .coordinator import PolestarCoordinator
 from .entity import OptimisticStateMixin, PolestarEntity, async_filter_supported_entities
 from .utils import updated_at_attributes
 from polestar_api.models.charging import ChargeTargetLevelSettingType

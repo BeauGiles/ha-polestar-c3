@@ -50,17 +50,9 @@ from polestar_api.models.battery import (
 from polestar_api.models.climate import (
     ClimatizationRequestType,
     ClimatizationRunningStatus,
-    HeatOrCoolAction,
 )
 from polestar_api.models.climatization import HeatingIntensity
-from polestar_api.models.health import (
-    BrakeFluidLevelWarning,
-    LowVoltageBatteryWarning,
-    ServiceWarning,
-    WasherFluidLevelWarning,
-)
 from polestar_api.models.ota import SoftwareState
-from polestar_api.models.precleaning import PreCleaningErrorType, PreCleaningStartReason
 
 from .const import CONF_REGISTRATION_PLATE, DOMAIN
 from .coordinator import PolestarVehicleData
@@ -73,7 +65,6 @@ from .utils import (
     service_plan_attributes,
     flatten_attributes,
     weather_attributes,
-    climate_end_time,
     reports_cold_battery,
     unavailable_reason_state,
     climate_minutes_remaining,
