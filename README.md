@@ -58,7 +58,7 @@ Reports of what works and what doesn't on your model are welcome. Please [open a
 | Cold battery status (hidden on cars that do not send it, such as the XC40 and Polestar 2) | ◐ | ◐ |
 | Engine coolant low | ✅ | ✅ |
 | Oil level (combustion cars) | ➖ | ◐ |
-| Climate active, status and time remaining | ✅ | 🧪 |
+| Climate active, status and time remaining | ✅ | ✅ |
 | Cabin PM2.5 | ✅ | ✅ |
 | Air purification last cycle (start time, air quality index) | ✅ | ✅ |
 | Software version | ✅ | ✅ |
