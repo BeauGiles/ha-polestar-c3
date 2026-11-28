@@ -8,6 +8,8 @@ Dates are 2026.
 
 ### Fixed
 
+- Charging and climate settings carried the time zone of the operating system Home Assistant runs on, not Home Assistant's own. They match on Home Assistant OS, but a Docker install without `TZ` runs in UTC, which would put parking climate timers and charge times hours out. They now use Home Assistant's time zone, as the charging schedule already did.
+- A parking climate timer switched off in the app has no event in its calendar, so its slot used to be stuck ("already in use"). Creating an event in that slot now replaces the timer and switches it on.
 - Deleting a parking climate timer read the reply's request ID as its status, so a delete the car refused (offline, busy) was reported as done. The status is now read from the right field, and a refused delete shows the reason, as setting a timer already did.
 
 ## 0.6.3 (29 November)

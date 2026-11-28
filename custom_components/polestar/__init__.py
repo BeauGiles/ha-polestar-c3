@@ -28,8 +28,10 @@ from .coordinator import PolestarCoordinator  # noqa: E402
 from .demo import DemoVehicle  # noqa: E402
 from polestar_api import PolestarApi, Vehicle  # noqa: E402
 from polestar_api.exceptions import ApiError, AuthError  # noqa: E402
+from polestar_api.services.chronos import set_utc_offset_provider  # noqa: E402
 from .services import async_register_services  # noqa: E402
 from .token_store import HassTokenStore  # noqa: E402
+from .utils import local_utc_offset_minutes  # noqa: E402
 
 _LOGGER = logging.getLogger(__name__)
 STATIC_DIR = Path(__file__).parent / "static"
@@ -45,6 +47,8 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
 
 async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     """Set up Polestar from a config entry."""
+    # Chronos requests carry the owner's time zone; take Home Assistant's, not the operating system's.
+    set_utc_offset_provider(local_utc_offset_minutes)
     if entry.data.get(CONF_DEMO):
         return await _async_setup_demo(hass, entry)
 

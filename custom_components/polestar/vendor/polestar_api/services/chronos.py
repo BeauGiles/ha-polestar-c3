@@ -16,13 +16,29 @@ Every chronos service request wraps this at field 1.
 from __future__ import annotations
 
 import uuid
+from collections.abc import Callable
 from datetime import datetime, timezone
 
 from ..codec import encode, encode_message
 
+_offset_provider: Callable[[], int] | None = None
+
+
+def set_utc_offset_provider(provider: Callable[[], int] | None) -> None:
+    """Use *provider* for the time zone every chronos request carries.
+
+    The server stores the offset with each time it is sent (charge timer, climate timers), so it must be the car
+    owner's. Home Assistant sets this to its own time zone; the operating system's can be UTC (a Docker install
+    without ``TZ``), which would put timers hours out. With no provider, the system time zone is used.
+    """
+    global _offset_provider
+    _offset_provider = provider
+
 
 def _utc_offset_minutes() -> int:
-    """Return the local UTC offset in minutes."""
+    """Return the UTC offset in minutes: the provider's, else the system time zone's."""
+    if _offset_provider is not None:
+        return int(_offset_provider())
     now = datetime.now(timezone.utc).astimezone()
     return int(now.utcoffset().total_seconds()) // 60
 
