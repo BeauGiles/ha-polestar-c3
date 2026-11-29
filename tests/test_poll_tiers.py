@@ -51,7 +51,7 @@ def test_first_poll_reads_everything_then_slow_attrs_wait(setup):
     _read_everything(module, coordinator, clock)
     clock.t += 600
     due = set(coordinator._attrs_due(data))
-    assert {"battery", "exterior", "availability", "charge_now"} <= due
+    assert {"battery", "exterior", "availability"} <= due
     assert not due & {"software", "ota_schedule", "weather", "health", "charge_locations", "connectivity"}
     clock.t += 3600
     assert {"software", "weather", "health"} <= set(coordinator._attrs_due(data))
@@ -164,3 +164,25 @@ def test_too_many_requests_pauses_polls_and_keeps_the_data(setup):
     assert coordinator.update_interval.total_seconds() == 600
     clock.t += 301
     assert coordinator.rate_limit.hit() == 600  # again: doubles
+
+
+def test_at_a_charge_location_is_only_asked_with_saved_locations(setup):
+    module, coordinator, clock = setup
+    _read_everything(module, coordinator, clock)
+    clock.t += 600
+    assert "current_charge_location" not in coordinator._attrs_due(module.PolestarVehicleData(charge_locations=[]))
+    assert "current_charge_location" in coordinator._attrs_due(module.PolestarVehicleData(charge_locations=["home"]))
+
+
+def test_charge_now_is_read_every_poll_only_while_plugged_in(setup):
+    from polestar_api.models.battery import ChargerConnectionStatus
+
+    module, coordinator, clock = setup
+    _read_everything(module, coordinator, clock)
+    clock.t += 600
+    unplugged = module.PolestarVehicleData(battery=SimpleNamespace(is_charging=False, charger_connection_status=ChargerConnectionStatus.DISCONNECTED))
+    plugged = module.PolestarVehicleData(battery=SimpleNamespace(is_charging=False, charger_connection_status=ChargerConnectionStatus.CONNECTED))
+    assert "charge_now" not in coordinator._attrs_due(unplugged)
+    assert "charge_now" in coordinator._attrs_due(plugged)
+    clock.t += 3000
+    assert "charge_now" in coordinator._attrs_due(unplugged)  # hourly

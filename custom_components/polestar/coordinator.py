@@ -253,6 +253,8 @@ _SLOW_FETCH_SECONDS: dict[str, float] = {
     "target_soc": 300.0,
     "amp_limit": 300.0,
 }
+# Charge now overriding the charge timer only matters while a charger is connected: every poll then, hourly otherwise.
+_CHARGE_NOW_UNPLUGGED_SECONDS = 3600.0
 # While someone is using the car, the climate runs, or a trip just ended (0 = every poll).
 _IN_USE_FETCH_SECONDS: dict[str, float] = {"weather": 300.0, "health": 0.0, "dashboard": 0.0}
 # An attr whose live stream is running and has delivered is polled only as a safety net, at most this often.
@@ -676,8 +678,10 @@ class PolestarCoordinator(DataUpdateCoordinator[PolestarVehicleData]):
         """A live stream for this attr is running and has delivered at least once."""
         return attr in self._streamed_attrs and self._stream_running(attr)
 
-    def _fetch_due_in(self, attr: str, in_use: bool) -> float:
+    def _fetch_due_in(self, attr: str, in_use: bool, plugged_in: bool = False) -> float:
         """Seconds an attr may go without a poll read (0 = every poll)."""
+        if attr == "charge_now":
+            return 0.0 if plugged_in else _CHARGE_NOW_UNPLUGGED_SECONDS
         ttl = _IN_USE_FETCH_SECONDS.get(attr) if in_use else None
         if ttl is None:
             ttl = _SLOW_FETCH_SECONDS.get(attr, 0.0)
@@ -691,10 +695,17 @@ class PolestarCoordinator(DataUpdateCoordinator[PolestarVehicleData]):
             return tuple(_FETCH_ATTR_LOOKUP)
         now = time.monotonic()
         in_use = self._slow_reads_in_use(data)
+        battery = data.battery
+        plugged_in = battery is not None and (
+            getattr(battery, "is_charging", False)
+            or getattr(getattr(battery, "charger_connection_status", None), "name", "") == "CONNECTED"
+        )
         fetched = self._fetch_times()
         due = []
         for attr in _FETCH_ATTR_LOOKUP:
-            ttl = self._fetch_due_in(attr, in_use)
+            if attr == "current_charge_location" and not data.charge_locations:
+                continue  # no saved charge locations: the car can't be at one (the Refresh button still asks)
+            ttl = self._fetch_due_in(attr, in_use, plugged_in)
             last = max(fetched.get(attr, float("-inf")), self._stream_last_data.get(attr, float("-inf")))
             if ttl and now - last < ttl:
                 continue
