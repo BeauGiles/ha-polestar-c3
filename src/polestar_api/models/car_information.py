@@ -185,8 +185,7 @@ class ParkingClimatizationCapabilities(ProtoMessage, schema={
 
     The supports_* flags say whether each setting can be changed remotely; the *_levels fields
     give the number of heat levels besides off (0 when the car does not send it). Field 16 was
-    found by ericyew; the rest come from the Volvo app's proto, which Volvo C3 already reads
-    from the JSON car record.
+    found by ericyew; the rest come from the Volvo app's proto.
     """
 
     type: ParkingClimatizationType = ParkingClimatizationType.UNSPECIFIED
