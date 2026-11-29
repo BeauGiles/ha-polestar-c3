@@ -19,6 +19,8 @@ from .const import (
     CONF_DEMO,
     CONF_ACTIVE_INTERVAL,
     CONF_LIVE_UPDATES,
+    CONF_SETTINGS_INTERVAL,
+    DEFAULT_SETTINGS_MINUTES,
     CONF_REGISTRATION_PLATE,
     CONF_UPDATE_INTERVAL,
     DEFAULT_ACTIVE_INTERVAL,
@@ -115,6 +117,10 @@ class PolestarOptionsFlow(OptionsFlow):
                         CONF_ACTIVE_INTERVAL,
                         default=self.config_entry.options.get(CONF_ACTIVE_INTERVAL, DEFAULT_ACTIVE_INTERVAL),
                     ): vol.All(int, vol.Range(min=30, max=3600)),
+                    vol.Optional(
+                        CONF_SETTINGS_INTERVAL,
+                        default=self.config_entry.options.get(CONF_SETTINGS_INTERVAL, DEFAULT_SETTINGS_MINUTES),
+                    ): vol.All(int, vol.Range(min=5, max=60)),
                     vol.Optional(
                         CONF_LIVE_UPDATES, default=self.config_entry.options.get(CONF_LIVE_UPDATES, True)
                     ): bool,

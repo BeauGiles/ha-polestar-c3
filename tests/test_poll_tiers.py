@@ -221,3 +221,37 @@ def test_live_updates_off_starts_no_streams(setup):
     asyncio.run(coordinator.async_start_streams())
     asyncio.run(coordinator._restart_dead_streams())
     assert coordinator._stream_tasks == {}
+
+
+def test_the_settings_check_interval_applies_while_parked_and_unplugged(setup):
+    module, coordinator, clock = setup
+    coordinator._settings_seconds = 600.0
+    parked = module.PolestarVehicleData()
+    _read_everything(module, coordinator, clock)
+    clock.t += 601
+    assert {"target_soc", "charge_timer"} <= set(coordinator._attrs_due(parked))
+    assert coordinator._fetch_due_in("target_soc", in_use=True) == 300.0
+
+
+def test_a_trip_ending_drops_the_parked_location_and_re_reads_it_twice(setup, monkeypatch):
+    module, coordinator, clock = setup
+    reads, sleeps, started = [], [], []
+    coordinator._fetched_at = {"parked_location": clock.t}
+
+    async def refresh(*attrs):
+        reads.append(attrs)
+
+    async def fake_sleep(seconds):
+        sleeps.append(seconds)
+
+    coordinator.async_request_attrs_refresh = refresh
+    monkeypatch.setattr(module.asyncio, "sleep", fake_sleep)
+    coordinator.hass = object()
+    coordinator.config_entry = SimpleNamespace(async_create_background_task=lambda hass, coro, name: started.append(coro))
+    coordinator._was_driving = True
+    coordinator._adapt_poll_interval(module.PolestarVehicleData(availability=Availability(usage_mode=UsageMode.INACTIVE)))
+    assert "parked_location" not in coordinator._fetched_at
+    assert len(started) == 1
+    asyncio.run(started[0])
+    assert sleeps == [60, 120] and reads == [("parked_location",), ("parked_location",)]
+    assert "parked_location" not in module.PolestarCoordinator._STREAMS
