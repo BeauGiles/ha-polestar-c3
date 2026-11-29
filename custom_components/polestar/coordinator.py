@@ -59,7 +59,15 @@ from .const import (
     STREAM_MIN_RESUBSCRIBE_INTERVAL,
     STREAM_RETRY_DELAY,
 )
-from .utils import car_awake, command_blocker, in_use, local_utc_offset_minutes, poll_is_active
+from .utils import (
+    RateLimit,
+    car_awake,
+    command_blocker,
+    in_use,
+    local_utc_offset_minutes,
+    poll_is_active,
+    unreachable,
+)
 
 if TYPE_CHECKING:
     from collections.abc import Awaitable, Callable
@@ -226,8 +234,34 @@ _FETCH_ATTRS: tuple[tuple[str, str], ...] = (
 )
 # Streams that are silent while all is well (the error stream): no data for hours is normal, not a dead stream.
 _QUIET_STREAMS = frozenset({"charging_error"})
-# Re-read the car record this often, so a new software install time (and any changed limits) shows up.
-_CAR_RECORD_REFRESH_SECONDS = 6 * 3600
+# Re-read the car record (capabilities, limits, software install time) once a day, right after an OTA install
+# completes, and when the Refresh button is pressed.
+_CAR_RECORD_REFRESH_SECONDS = 24 * 3600
+# Attrs that change slowly: the scheduled poll reads them at most this often (seconds). The Refresh button reads
+# everything. Target SoC and amp limit are also re-read by the availability loop every 5 minutes.
+_SLOW_FETCH_SECONDS: dict[str, float] = {
+    "software": 3600.0,
+    "ota_schedule": 3600.0,
+    "connectivity": 3600.0,
+    "weather": 900.0,
+    "health": 900.0,
+    "dashboard": 900.0,
+    "charge_locations": 900.0,
+    "charge_timer": 300.0,
+    "climate_timers": 300.0,
+    "climate_timer_settings": 300.0,
+    "target_soc": 300.0,
+    "amp_limit": 300.0,
+}
+# While someone is using the car, the climate runs, or a trip just ended (0 = every poll).
+_IN_USE_FETCH_SECONDS: dict[str, float] = {"weather": 300.0, "health": 0.0, "dashboard": 0.0}
+# An attr whose live stream is running and has delivered is polled only as a safety net, at most this often.
+_STREAMED_POLL_SECONDS = 1800.0
+# A car that has said it is unreachable (power saving, no internet) for this long is polled at
+# _UNREACHABLE_FACTOR times the idle interval, at most every _UNREACHABLE_MAX_SECONDS. Streams still show it waking.
+_UNREACHABLE_AFTER_SECONDS = 3600.0
+_UNREACHABLE_FACTOR = 3
+_UNREACHABLE_MAX_SECONDS = 1800.0
 _FETCH_ATTR_LOOKUP = dict(_FETCH_ATTRS)
 _ATTR_FIELDS = {spec.name: spec for spec in fields(PolestarVehicleData)}
 
@@ -331,6 +365,11 @@ class PolestarCoordinator(DataUpdateCoordinator[PolestarVehicleData]):
         self._generation: int = 0
         self._applied_generations: dict[str, int] = {}
         self._last_unsupported_probe: float | None = None
+        # When each attr was last fetched successfully (monotonic), for the slow tiers above.
+        self._fetched_at: dict[str, float] = {}
+        self._force_full_poll = False
+        self._unreachable_since: float | None = None
+        self.rate_limit = RateLimit()
         self._command_failure_listeners: list[Callable[[], None]] = []
         add_listener = getattr(vehicle, "add_invocation_listener", None)
         self._remove_invocation_listener = add_listener(self._handle_invocation_result) if add_listener else None
@@ -521,9 +560,15 @@ class PolestarCoordinator(DataUpdateCoordinator[PolestarVehicleData]):
         results = await asyncio.gather(*coroutines, return_exceptions=True)
 
         successful_fetches = 0
+        fetched_at = time.monotonic()
         for attr, result in zip(attr_names, results, strict=True):
             if isinstance(result, (AuthError, TokenExpiredError)):
                 raise ConfigEntryAuthFailed(str(result)) from result
+            if isinstance(result, GRPCError) and result.status is GrpcStatus.RESOURCE_EXHAUSTED:
+                pause = self._rate_limit().hit()
+                _LOGGER.warning("Polestar asked us to slow down (%s); pausing polls for %.0f s", attr, pause)
+                values[attr] = getattr(previous, attr)
+                continue
             if isinstance(result, BaseException):
                 if self._fetch_is_unsupported(attr, result):
                     _LOGGER.info("%s is not supported by vehicle %s; it will not be polled", attr, self.vehicle.vin)
@@ -560,6 +605,7 @@ class PolestarCoordinator(DataUpdateCoordinator[PolestarVehicleData]):
             result = self._merge_partial_update(attr, getattr(previous, attr), result)
             values[attr] = getattr(previous, attr) if result is None else result
             successful_fetches += 1
+            self._fetch_times()[attr] = fetched_at
 
         return values, successful_fetches
 
@@ -606,20 +652,87 @@ class PolestarCoordinator(DataUpdateCoordinator[PolestarVehicleData]):
         self._last_unsupported_probe = now
         return True
 
+    def _rate_limit(self) -> RateLimit:
+        limit = self.__dict__.get("rate_limit")
+        if limit is None:
+            limit = self.rate_limit = RateLimit()
+        return limit
+
+    def _fetch_times(self) -> dict[str, float]:
+        return self.__dict__.setdefault("_fetched_at", {})
+
+    def _slow_reads_in_use(self, data: PolestarVehicleData | None) -> bool:
+        """Someone is using the car, the climate runs, or a trip just ended: slow attrs follow their in-use cadence."""
+        if data is None:
+            return False
+        climate = data.climate
+        return (
+            car_awake(data.availability)
+            or bool(climate is not None and getattr(climate, "is_active", False))
+            or time.monotonic() < getattr(self, "_post_trip_until", 0.0)
+        )
+
+    def _stream_delivering(self, attr: str) -> bool:
+        """A live stream for this attr is running and has delivered at least once."""
+        return attr in self._streamed_attrs and self._stream_running(attr)
+
+    def _fetch_due_in(self, attr: str, in_use: bool) -> float:
+        """Seconds an attr may go without a poll read (0 = every poll)."""
+        ttl = _IN_USE_FETCH_SECONDS.get(attr) if in_use else None
+        if ttl is None:
+            ttl = _SLOW_FETCH_SECONDS.get(attr, 0.0)
+        if self._stream_delivering(attr):
+            ttl = max(ttl, _STREAMED_POLL_SECONDS)
+        return ttl
+
+    def _attrs_due(self, data: PolestarVehicleData | None) -> tuple[str, ...]:
+        """The attrs this scheduled poll reads; everything on the first poll and after the Refresh button."""
+        if data is None or getattr(self, "_force_full_poll", False):
+            return tuple(_FETCH_ATTR_LOOKUP)
+        now = time.monotonic()
+        in_use = self._slow_reads_in_use(data)
+        fetched = self._fetch_times()
+        due = []
+        for attr in _FETCH_ATTR_LOOKUP:
+            ttl = self._fetch_due_in(attr, in_use)
+            last = max(fetched.get(attr, float("-inf")), self._stream_last_data.get(attr, float("-inf")))
+            if ttl and now - last < ttl:
+                continue
+            due.append(attr)
+        return tuple(due)
+
+    async def async_full_refresh(self) -> None:
+        """The Refresh button: read every attr now, re-probe unsupported endpoints and re-read the car record."""
+        self._force_full_poll = True
+        await self.async_request_refresh()
+
     async def _async_update_data(self) -> PolestarVehicleData:
         previous = self.data or PolestarVehicleData()
+        limit = self._rate_limit()
+        if limit.remaining() > 0 and self.data is not None:
+            # Paused after "too many requests": keep what we have, try again when the pause ends.
+            self.update_interval = timedelta(seconds=max(limit.remaining(), getattr(self, "_idle_interval", 0.0)))
+            return self.data
         self._poll_count += 1
+        force = getattr(self, "_force_full_poll", False)
+        attrs = self._attrs_due(self.data)
         generation = self.next_fetch_generation()
+        if force:
+            self._last_unsupported_probe = None
         values, successful_fetches = await self._async_fetch_values(
-            tuple(_FETCH_ATTR_LOOKUP),
+            attrs,
             previous,
             probe_unsupported=self._claim_unsupported_probe(),
         )
 
         if successful_fetches == 0:
             if self.data is not None:
+                if limit.remaining() > 0:
+                    self.update_interval = timedelta(seconds=max(limit.remaining(), getattr(self, "_idle_interval", 0.0)))
                 return self.data
             raise UpdateFailed("All API calls failed")
+        limit.success()
+        self._force_full_poll = False
 
         if self.data is None:
             self._record_no_data_fetches()
@@ -640,14 +753,14 @@ class PolestarCoordinator(DataUpdateCoordinator[PolestarVehicleData]):
         self._unsupported_commands.clear()
         self._adapt_poll_interval(data)
         await self._restart_dead_streams()
-        # Re-read the car record first (every 6 hours, and right after an install completes), so the installed
+        # Re-read the car record first (daily, on Refresh, and right after an install completes), so the installed
         # version below is the one it now reports.
-        await self._maybe_reread_car_record(data)
+        await self._maybe_reread_car_record(data, force=force)
         self._update_installed_version_cache(data.software)
         return data
 
-    async def _maybe_reread_car_record(self, data: PolestarVehicleData) -> None:
-        """Re-read the car record every 6 hours, and right after an OTA install completes.
+    async def _maybe_reread_car_record(self, data: PolestarVehicleData, *, force: bool = False) -> None:
+        """Re-read the car record once a day, on the Refresh button, and right after an OTA install completes.
 
         The car record holds the software install time (shown on the update entity) and the car's limits. It used
         to be read only at setup.
@@ -660,7 +773,7 @@ class PolestarCoordinator(DataUpdateCoordinator[PolestarVehicleData]):
         if state is not None:
             self._last_software_state = state
         now = time.monotonic()
-        if not just_installed and now - getattr(self, "_car_record_read_at", now) < _CAR_RECORD_REFRESH_SECONDS:
+        if not (force or just_installed) and now - getattr(self, "_car_record_read_at", now) < _CAR_RECORD_REFRESH_SECONDS:
             return
         self._car_record_read_at = now
         load = getattr(self.vehicle, "async_load_car_information", None)
@@ -681,8 +794,18 @@ class PolestarCoordinator(DataUpdateCoordinator[PolestarVehicleData]):
         if self._was_driving and not driving_now:
             self._post_trip_until = now + POST_TRIP_SECONDS
         self._was_driving = driving_now
-        active = poll_is_active(data) or now < self._post_trip_until
-        wanted = timedelta(seconds=self._active_interval if active else idle)
+        # A working battery stream pushes the charge level, so charging alone doesn't need the faster poll.
+        battery_streamed = self._stream_delivering("battery") if hasattr(self, "_streamed_attrs") else False
+        active = poll_is_active(data, charging_counts=not battery_streamed) or now < self._post_trip_until
+        if unreachable(availability):
+            self._unreachable_since = getattr(self, "_unreachable_since", None) or now
+        else:
+            self._unreachable_since = None
+        seconds = self._active_interval if active else idle
+        if not active and self._unreachable_since is not None and now - self._unreachable_since >= _UNREACHABLE_AFTER_SECONDS:
+            seconds = max(idle, min(idle * _UNREACHABLE_FACTOR, _UNREACHABLE_MAX_SECONDS))
+        seconds = max(seconds, self._rate_limit().remaining())
+        wanted = timedelta(seconds=seconds)
         if self.update_interval == wanted:
             return False
         _LOGGER.debug("Polling every %s s (%s)", wanted.total_seconds(), "active" if active else "idle")
@@ -743,6 +866,8 @@ class PolestarCoordinator(DataUpdateCoordinator[PolestarVehicleData]):
             await self.async_request_refresh()
             return
 
+        if self._rate_limit().remaining() > 0:
+            return  # paused after "too many requests"
         generation = self.next_fetch_generation()
         previous = self.data or PolestarVehicleData()
         # Each command schedules several follow-up refreshes; probing would

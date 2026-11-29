@@ -1,0 +1,166 @@
+"""Which attrs a scheduled poll reads, the poll interval rules, and the "too many requests" pause."""
+
+from __future__ import annotations
+
+import asyncio
+from datetime import timedelta
+from types import SimpleNamespace
+
+import pytest
+from grpclib.const import Status
+from grpclib.exceptions import GRPCError
+
+from polestar_api.models.availability import Availability, AvailabilityStatus, UnavailableReason, UsageMode
+
+from .test_unsupported_entities import FakeRegistry, FakeVehicle, _coordinator, _load
+
+
+class Clock:
+    def __init__(self) -> None:
+        self.t = 100_000.0
+
+    def __call__(self) -> float:
+        return self.t
+
+
+@pytest.fixture
+def setup(monkeypatch):
+    module, _ = _load(monkeypatch, FakeRegistry())
+    clock = Clock()
+    monkeypatch.setattr(module.time, "monotonic", clock)
+    coordinator = _coordinator(module, FakeVehicle({}))
+    coordinator._idle_interval, coordinator._active_interval = 600.0, 120.0
+    coordinator._post_trip_until, coordinator._was_driving = 0.0, False
+    coordinator.update_interval = timedelta(seconds=600)
+    coordinator.rate_limit = module.RateLimit(clock)
+    return module, coordinator, clock
+
+
+def _running_task():
+    return SimpleNamespace(done=lambda: False)
+
+
+def _read_everything(module, coordinator, clock):
+    coordinator._fetched_at = {attr: clock.t for attr in module._FETCH_ATTR_LOOKUP}
+
+
+def test_first_poll_reads_everything_then_slow_attrs_wait(setup):
+    module, coordinator, clock = setup
+    assert set(coordinator._attrs_due(None)) == set(module._FETCH_ATTR_LOOKUP)
+    data = module.PolestarVehicleData()
+    _read_everything(module, coordinator, clock)
+    clock.t += 600
+    due = set(coordinator._attrs_due(data))
+    assert {"battery", "exterior", "availability", "charge_now"} <= due
+    assert not due & {"software", "ota_schedule", "weather", "health", "charge_locations", "connectivity"}
+    clock.t += 3600
+    assert {"software", "weather", "health"} <= set(coordinator._attrs_due(data))
+
+
+def test_an_awake_car_reads_weather_and_health_more_often(setup):
+    module, coordinator, clock = setup
+    data = module.PolestarVehicleData(availability=Availability(usage_mode=UsageMode.DRIVING))
+    _read_everything(module, coordinator, clock)
+    clock.t += 301
+    due = set(coordinator._attrs_due(data))
+    assert {"weather", "health", "dashboard"} <= due
+    assert "software" not in due
+
+
+def test_a_working_stream_replaces_the_poll_read(setup):
+    module, coordinator, clock = setup
+    data = module.PolestarVehicleData()
+    _read_everything(module, coordinator, clock)
+    coordinator._streamed_attrs = {"battery", "exterior"}
+    coordinator._stream_tasks = {"battery": _running_task()}  # the exterior stream has stopped
+    clock.t += 600
+    due = set(coordinator._attrs_due(data))
+    assert "battery" not in due and "exterior" in due
+    clock.t += 1200
+    assert "battery" in set(coordinator._attrs_due(data))  # the 30 minute safety net
+    coordinator._stream_last_data = {"battery": clock.t}  # but a fresh push counts as a read
+    assert "battery" not in set(coordinator._attrs_due(data))
+
+
+def test_refresh_button_reads_everything_and_the_car_record(setup):
+    module, coordinator, clock = setup
+    data = module.PolestarVehicleData()
+    _read_everything(module, coordinator, clock)
+    seen = []
+
+    async def refresh():
+        seen.append(set(coordinator._attrs_due(data)))
+
+    coordinator.async_request_refresh = refresh
+    asyncio.run(coordinator.async_full_refresh())
+    assert seen == [set(module._FETCH_ATTR_LOOKUP)]
+
+    loads = []
+
+    async def load():
+        loads.append(1)
+
+    coordinator.vehicle.async_load_car_information = load
+    coordinator._car_record_read_at = clock.t
+    asyncio.run(coordinator._maybe_reread_car_record(data))
+    assert loads == []  # read today already
+    asyncio.run(coordinator._maybe_reread_car_record(data, force=True))
+    assert loads == [1]
+    clock.t += 24 * 3600
+    asyncio.run(coordinator._maybe_reread_car_record(data))
+    assert loads == [1, 1]  # and once a day
+
+
+def test_charging_needs_the_fast_poll_only_without_a_battery_stream(setup):
+    module, coordinator, _ = setup
+    data = module.PolestarVehicleData(battery=SimpleNamespace(is_charging=True))
+    coordinator._adapt_poll_interval(data)
+    assert coordinator.update_interval.total_seconds() == 120
+    coordinator._streamed_attrs = {"battery"}
+    coordinator._stream_tasks = {"battery": _running_task()}
+    coordinator._adapt_poll_interval(data)
+    assert coordinator.update_interval.total_seconds() == 600
+
+
+def test_an_unreachable_car_is_polled_less_after_an_hour(setup):
+    module, coordinator, clock = setup
+    asleep = Availability(
+        availability_status=AvailabilityStatus.UNAVAILABLE, unavailable_reason=UnavailableReason.POWER_SAVING_MODE
+    )
+    data = module.PolestarVehicleData(availability=asleep)
+    coordinator._adapt_poll_interval(data)
+    assert coordinator.update_interval.total_seconds() == 600
+    clock.t += 3600
+    coordinator._adapt_poll_interval(data)
+    assert coordinator.update_interval.total_seconds() == 1800
+    coordinator._adapt_poll_interval(module.PolestarVehicleData(availability=Availability()))
+    assert coordinator.update_interval.total_seconds() == 600
+
+
+def test_unreachable_is_not_in_use(setup):
+    module, _, _ = setup
+    in_use = Availability(availability_status=AvailabilityStatus.UNAVAILABLE, unavailable_reason=UnavailableReason.CAR_IN_USE)
+    offline = Availability(availability_status=AvailabilityStatus.UNAVAILABLE, unavailable_reason=UnavailableReason.NO_INTERNET)
+    assert module.unreachable(offline) and not module.unreachable(in_use)
+    assert not module.unreachable(Availability(availability_status=AvailabilityStatus.AVAILABLE))
+    assert not module.unreachable(None)
+
+
+def test_too_many_requests_pauses_polls_and_keeps_the_data(setup):
+    module, coordinator, clock = setup
+
+    class Vehicle(FakeVehicle):
+        async def get_battery(self):
+            raise GRPCError(Status.RESOURCE_EXHAUSTED, "slow down")
+
+    coordinator.vehicle = Vehicle({})
+    previous = module.PolestarVehicleData(battery="old")
+    values, ok = asyncio.run(coordinator._async_fetch_values(("battery",), previous))
+    assert ok == 0 and values["battery"] == "old"
+    assert coordinator.rate_limit.remaining() == 300
+
+    coordinator.data = previous
+    assert asyncio.run(coordinator._async_update_data()) is previous  # nothing is read while paused
+    assert coordinator.update_interval.total_seconds() == 600
+    clock.t += 301
+    assert coordinator.rate_limit.hit() == 600  # again: doubles

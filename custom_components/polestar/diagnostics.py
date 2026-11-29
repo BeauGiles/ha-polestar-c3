@@ -86,6 +86,12 @@ def _stream_diagnostics(coordinator: PolestarCoordinator) -> dict[str, Any]:
     return streams
 
 
+def _rate_limit_diagnostics(limit: Any) -> dict[str, Any] | None:
+    if limit is None:
+        return None
+    return {"times": limit.hits, "paused_for_s": round(limit.remaining())}
+
+
 _MIN_SECONDS_FOR_RATE = 3600  # the startup burst (every read once) would make a shorter window look huge
 
 
@@ -178,6 +184,12 @@ def _coordinator_diagnostics(coordinator: PolestarCoordinator) -> dict[str, Any]
         ),
         "last_update_success": coordinator.last_update_success,
         "poll_count": coordinator._poll_count,
+        # Seconds since each attr was last read by a poll (slow attrs and healthy streams are read less often).
+        "seconds_since_poll_read": {
+            attr: round(time.monotonic() - at)
+            for attr, at in sorted((getattr(coordinator, "_fetched_at", None) or {}).items())
+        },
+        "too_many_requests": _rate_limit_diagnostics(getattr(coordinator, "rate_limit", None)),
         "unsupported_fetches": sorted(coordinator._unsupported_fetches),
         "unsupported_streams": sorted(coordinator._unsupported_streams),
         "unsupported_commands": sorted(coordinator._unsupported_commands),
