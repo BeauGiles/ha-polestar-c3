@@ -6,6 +6,8 @@ Dates are 2026.
 
 ## Unreleased
 
+## 0.6.11b1 (29 November)
+
 ### Added
 
 - **Car images** diagnostic sensor: the studio pictures of the car the Polestar app shows, in its own paint, wheels and interior. Each picture is an attribute: the six exterior views (`exterior_side`, `exterior_front_three_quarters`, `exterior_front`, `exterior_rear_three_quarters`, `exterior_rear`, `exterior_top`), the same six on a clear background (with `_transparent` on the end), the interior (`interior_1` to `interior_5`) and `rims`. `exterior_side_left` and `exterior_back` point at the clear side and rear pictures, for Lovelace car cards that look for those names. The state is the number of pictures and the entity picture is the side view. Read at startup and once a day; the attributes are not recorded. A Polestar 2 returned 18 pictures.
