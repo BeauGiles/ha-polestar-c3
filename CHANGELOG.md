@@ -6,6 +6,10 @@ Dates are 2026.
 
 ## Unreleased
 
+### Added
+
+- Charging status now shows the detailed states the app shows, from the newer status field the car also sends: charge level good to go, charging en route, charging to minimum level, scheduled charging will or can't finish in time, smart charging won't finish in time, and discharging to home (V2H) or to devices (V2L). Cars that send only the older field show the same states as before.
+
 ## 0.6.4 (29 November)
 
 ### Fixed

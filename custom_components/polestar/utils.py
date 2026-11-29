@@ -10,6 +10,7 @@ from typing import Any
 
 from homeassistant.util import dt as dt_util
 
+from polestar_api.models.battery import ChargingStatus, ChargingStatusV2
 from polestar_api.models.charge_location import ChargeLocation
 from polestar_api.models.exterior import AlarmStatus, CarAlarmStatus
 from polestar_api.models.common import Timestamp, Weekday
@@ -39,6 +40,23 @@ def enum_options(enum_cls: type[IntEnum], *, exclude_unspecified: bool = True) -
             continue
         options.append(member.name.lower())
     return options
+
+
+# Charging status options: the older ChargingStatus states, then the ones only ChargingStatusV2 has.
+CHARGING_STATUS_OPTIONS = enum_options(ChargingStatus) + [
+    name for name in enum_options(ChargingStatusV2) if name not in enum_options(ChargingStatus)
+]
+
+
+def charging_status(battery: Any) -> str | None:
+    """The detailed charging status (field 28) when the car sends it, else the older field 7."""
+    if battery is None:
+        return None
+    detailed = enum_name(getattr(battery, "charging_status_v2", None))
+    if detailed in CHARGING_STATUS_OPTIONS:
+        return detailed
+    basic = enum_name(battery.charging_status)
+    return basic if basic in CHARGING_STATUS_OPTIONS else None
 
 
 def time_to_minutes(value: dt_time) -> int:

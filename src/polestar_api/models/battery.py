@@ -43,6 +43,32 @@ class ChargingStatus(IntEnum):
     SMART_CHARGING_PAUSED = 8
 
 
+class ChargingStatusV2(IntEnum):
+    """C3 Battery.ChargingStatusV2 (field 28): the detailed status the apps show.
+
+    Adds states the older ChargingStatus lacks, such as a schedule that won't finish in time and V2H/V2L
+    discharging. A Polestar 2 and an XC40 both send it (29 Nov 2026).
+    """
+
+    UNSPECIFIED = 0
+    CHARGING = 1
+    CHARGE_LEVEL_IS_GOOD_TO_GO = 2
+    CHARGING_IS_EN_ROUTE = 3
+    CHARGING_TOWARDS_MIN_SOC = 4
+    IDLE = 5
+    SCHEDULED = 6
+    SCHEDULED_CHARGING_CANNOT_COMPLETE = 7
+    SCHEDULED_CHARGING_WILL_COMPLETE = 8
+    DISCHARGING = 9
+    DISCHARGING_V2H = 10
+    DISCHARGING_V2L = 11
+    SMART_CHARGING = 12
+    SMART_CHARGING_PAUSED = 13
+    SMART_CHARGING_WILL_NOT_FINISH = 14
+    ERROR = 15
+    DONE = 16
+
+
 class ChargingType(IntEnum):
     """C3 Battery.ChargingType."""
     UNSPECIFIED = 0
@@ -89,6 +115,7 @@ class Battery(ProtoMessage, schema={
     24: "consumption_pct_auto",
     25: "consumption_pct_since_charge",
     26: "charger_power_status",
+    28: "charging_status_v2",
     30: "cold_battery_status",
 }):
     timestamp: Timestamp | None = None
@@ -117,6 +144,7 @@ class Battery(ProtoMessage, schema={
     consumption_pct_auto: float = 0.0
     consumption_pct_since_charge: float = 0.0
     charger_power_status: ChargerPowerStatus = ChargerPowerStatus.UNSPECIFIED
+    charging_status_v2: ChargingStatusV2 = ChargingStatusV2.UNSPECIFIED
     cold_battery_status: ColdBatteryStatus = ColdBatteryStatus.UNSPECIFIED
 
     @property
