@@ -57,6 +57,7 @@ from .const import (
     POST_TRIP_SECONDS,
     STREAM_MAX_RETRIES,
     STREAM_MIN_RESUBSCRIBE_INTERVAL,
+    STREAM_LOOKOUT_RESUBSCRIBE_SECONDS,
     STREAM_PARKED_RESUBSCRIBE_SECONDS,
     STREAM_RETRY_DELAY,
 )
@@ -109,6 +110,8 @@ _CHARGE_LIMITS_REFRESH_SECONDS = 300.0
 _AWAKE_AFTER_ACTIVITY_SECONDS = 300.0
 # Streams whose change suggests someone is about to use the car. Not battery: it changes every minute while charging.
 _WAKE_STREAMS = frozenset({"exterior", "climate", "odometer", "location"})
+# Streams that keep resubscribing quickly while parked (see STREAM_LOOKOUT_RESUBSCRIBE_SECONDS).
+_LOOKOUT_STREAMS = frozenset({"exterior"})
 _COMMAND_INVOCATION_SUCCESS = {
     InvocationStatus.SENT,
     InvocationStatus.DELIVERED,
@@ -1002,9 +1005,10 @@ class PolestarCoordinator(DataUpdateCoordinator[PolestarVehicleData]):
         data = self.data
         return data is None or poll_is_active(data) or car_awake(data.availability)
 
-    async def _resubscribe_pause(self, wait: float) -> None:
-        """Wait before resubscribing a stream the server closed: ``wait`` while something is happening, up to
-        STREAM_PARKED_RESUBSCRIBE_SECONDS while the car is parked (cut short as soon as something happens)."""
+    async def _resubscribe_pause(self, wait: float, attr: str = "") -> None:
+        """Wait before resubscribing a stream the server closed: ``wait`` while something is happening; while
+        parked, the lookout (doors and locks) after STREAM_LOOKOUT_RESUBSCRIBE_SECONDS and the rest up to
+        STREAM_PARKED_RESUBSCRIBE_SECONDS (cut short as soon as something happens)."""
         wake = self.__dict__.get("_stream_wake")
         if wake is None:
             wake = self._stream_wake = asyncio.Event()
@@ -1012,6 +1016,9 @@ class PolestarCoordinator(DataUpdateCoordinator[PolestarVehicleData]):
         if self._streams_lively():
             if wait > 0:
                 await asyncio.sleep(wait)
+            return
+        if attr in _LOOKOUT_STREAMS:
+            await asyncio.sleep(max(wait, STREAM_LOOKOUT_RESUBSCRIBE_SECONDS))
             return
         try:
             await asyncio.wait_for(wake.wait(), timeout=max(wait, STREAM_PARKED_RESUBSCRIBE_SECONDS))
@@ -1104,12 +1111,12 @@ class PolestarCoordinator(DataUpdateCoordinator[PolestarVehicleData]):
                     # after every message cannot turn this into a request loop.
                     # While the car is parked, wait longer (_resubscribe_pause).
                     wait = STREAM_MIN_RESUBSCRIBE_INTERVAL - (time.monotonic() - subscribed_at)
-                    await self._resubscribe_pause(max(0.0, wait))
+                    await self._resubscribe_pause(max(0.0, wait), attr)
                     continue
                 if attr in _QUIET_STREAMS and time.monotonic() - subscribed_at >= STREAM_MIN_RESUBSCRIBE_INTERVAL:
                     # A silent stream the server closed after a while: nothing went wrong, resubscribe.
                     consecutive_failures = 0
-                    await self._resubscribe_pause(0.0)
+                    await self._resubscribe_pause(0.0, attr)
                     continue
                 # Ended without an error and without a single message: back off,
                 # otherwise this becomes an unbounded reconnect loop.
