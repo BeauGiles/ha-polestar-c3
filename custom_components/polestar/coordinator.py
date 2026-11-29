@@ -52,6 +52,8 @@ from polestar_api.models.weather import WeatherReport
 from .const import (
     CONF_ACTIVE_INTERVAL,
     CONF_LIVE_UPDATES,
+    CONF_SETTINGS_INTERVAL,
+    DEFAULT_SETTINGS_MINUTES,
     CONF_UPDATE_INTERVAL,
     DEFAULT_ACTIVE_INTERVAL,
     DEFAULT_UPDATE_INTERVAL,
@@ -252,6 +254,9 @@ _SLOW_FETCH_SECONDS: dict[str, float] = {
     "health": 900.0,
     "dashboard": 900.0,
     "charge_locations": 900.0,
+    # The parked position only changes after a trip: every poll while in use, re-read 1 and 3 minutes after a trip
+    # (_POST_TRIP_PARKED_READS), every 15 minutes otherwise. Same as Volvo C3.
+    "parked_location": 900.0,
     # Charge and timer settings only change when someone changes them (a command here re-reads its own at once):
     # every 30 minutes while parked, unplugged and quiet; every _SETTINGS_ACTIVE_SECONDS while in use or plugged in.
     "charge_timer": 1800.0,
@@ -266,7 +271,10 @@ _SETTINGS_ACTIVE_SECONDS = 300.0
 _CHARGE_NOW_UNPLUGGED_SECONDS = 3600.0
 # While someone is using the car, the climate runs, or a trip just ended (0 = every poll). Health every 5 minutes:
 # reading it every poll was a quarter of the requests on a 29 Nov 2026 drive.
-_IN_USE_FETCH_SECONDS: dict[str, float] = {"weather": 300.0, "health": 300.0, "dashboard": 0.0}
+_IN_USE_FETCH_SECONDS: dict[str, float] = {"weather": 300.0, "health": 300.0, "dashboard": 0.0, "parked_location": 0.0}
+# After a trip ends the parked location is re-read at these delays (seconds): the backend may only update it a
+# little after the car stops.
+_POST_TRIP_PARKED_READS: tuple[int, ...] = (60, 180)
 # An attr whose live stream is running and has delivered is polled only as a safety net, at most this often.
 _STREAMED_POLL_SECONDS = 1800.0
 # A car that has said it is unreachable (power saving, no internet) for this long is polled at
@@ -335,6 +343,8 @@ class PolestarCoordinator(DataUpdateCoordinator[PolestarVehicleData]):
         )
         # Live updates off: no streams, polling only (the active and idle intervals still apply).
         self._live_updates = bool(entry.options.get(CONF_LIVE_UPDATES, True))
+        # Settings check interval: charge and timer settings while parked and unplugged.
+        self._settings_seconds = 60.0 * float(entry.options.get(CONF_SETTINGS_INTERVAL, DEFAULT_SETTINGS_MINUTES))
         self._post_trip_until = 0.0
         self._was_driving = False
         self._car_record_read_at = time.monotonic()  # read at setup, before the coordinator exists
@@ -692,6 +702,26 @@ class PolestarCoordinator(DataUpdateCoordinator[PolestarVehicleData]):
             or time.monotonic() < getattr(self, "_post_trip_until", 0.0)
         )
 
+    def _start_post_trip_parked_reads(self) -> None:
+        """A trip ended: forget the parked spot read during the drive and re-read it 1 and 3 minutes from now."""
+        getattr(self, "_fetched_at", {}).pop("parked_location", None)
+        entry, hass = getattr(self, "config_entry", None), getattr(self, "hass", None)
+        if entry is None or hass is None:
+            return
+        entry.async_create_background_task(
+            hass, self._post_trip_parked_reads(), name=f"polestar-{self.vehicle.vin}-post-trip-parked-location"
+        )
+
+    async def _post_trip_parked_reads(self) -> None:
+        waited = 0
+        for delay in _POST_TRIP_PARKED_READS:
+            await asyncio.sleep(delay - waited)
+            waited = delay
+            try:
+                await self.async_request_attrs_refresh("parked_location")
+            except Exception as err:  # noqa: BLE001 - a follow-up read must never raise into the event loop
+                _LOGGER.debug("Post-trip parked location read failed for %s: %s", self.vehicle.vin, err)
+
     def _stream_delivering(self, attr: str) -> bool:
         """A live stream for this attr is running and has delivered at least once."""
         return attr in self._streamed_attrs and self._stream_running(attr)
@@ -702,6 +732,8 @@ class PolestarCoordinator(DataUpdateCoordinator[PolestarVehicleData]):
             return 0.0 if plugged_in else _CHARGE_NOW_UNPLUGGED_SECONDS
         if attr in _SETTINGS_ATTRS and (in_use or plugged_in):
             ttl = _SETTINGS_ACTIVE_SECONDS
+        elif attr in _SETTINGS_ATTRS:
+            ttl = getattr(self, "_settings_seconds", _SLOW_FETCH_SECONDS[attr])
         else:
             ttl = _IN_USE_FETCH_SECONDS.get(attr) if in_use else None
         if ttl is None:
@@ -825,6 +857,7 @@ class PolestarCoordinator(DataUpdateCoordinator[PolestarVehicleData]):
         driving_now = bool(in_use(availability))
         if self._was_driving and not driving_now:
             self._post_trip_until = now + POST_TRIP_SECONDS
+            self._start_post_trip_parked_reads()
         self._was_driving = driving_now
         # A working battery stream pushes the charge level, so charging alone doesn't need the faster poll.
         battery_streamed = self._stream_delivering("battery") if hasattr(self, "_streamed_attrs") else False
@@ -917,8 +950,9 @@ class PolestarCoordinator(DataUpdateCoordinator[PolestarVehicleData]):
 
     _STREAMS: dict[str, str] = {
         "battery": "stream_battery",
+        # Live position while driving. The parked location is polled (and re-read after a trip): its stream pushed
+        # about twice a day while each resubscribe was a request.
         "location": "stream_location",
-        "parked_location": "stream_parked_location",
         "climate": "stream_climate",
         "exterior": "stream_exterior",
         "precleaning": "stream_precleaning",
