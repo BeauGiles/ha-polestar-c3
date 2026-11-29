@@ -57,6 +57,7 @@ from .const import (
     POST_TRIP_SECONDS,
     STREAM_MAX_RETRIES,
     STREAM_MIN_RESUBSCRIBE_INTERVAL,
+    STREAM_PARKED_RESUBSCRIBE_SECONDS,
     STREAM_RETRY_DELAY,
 )
 from .utils import (
@@ -335,6 +336,11 @@ class PolestarCoordinator(DataUpdateCoordinator[PolestarVehicleData]):
         # Set by a stream showing activity; the availability loop waits on it while the car is parked.
         self._wake = asyncio.Event()
         self._awake_until = 0.0
+        # Ends a parked resubscribe wait early (a command, activity, charging); see _resubscribe_pause.
+        self._stream_wake = asyncio.Event()
+        self._last_command_at = 0.0
+        # How long each stream's last subscription stayed open (seconds), for diagnostics.
+        self.stream_last_session: dict[str, float] = {}
         self._unsupported_streams: set[str] = set()
         self._unsupported_commands: set[str] = set()
         self._unsupported_fetches: set[str] = set()
@@ -474,6 +480,7 @@ class PolestarCoordinator(DataUpdateCoordinator[PolestarVehicleData]):
         UNIMPLEMENTED, the capability is marked as unsupported so entities can
         become unavailable instead of repeatedly failing.
         """
+        self._note_command()
         if require_online:
             blocker = command_blocker(
                 self.data, lambda moment: dt_util.as_local(moment).strftime("%H:%M")
@@ -867,6 +874,8 @@ class PolestarCoordinator(DataUpdateCoordinator[PolestarVehicleData]):
             self._update_installed_version_cache(data.software)
         self.data = data
         self.last_update_success = True
+        if poll_is_active(data) or car_awake(data.availability):
+            self._wake_streams()  # resubscribe parked streams now: something is happening
         if self._adapt_poll_interval(data) and hasattr(self, "_schedule_refresh"):
             self._schedule_refresh()  # start the new interval now, not after the next poll
         return True
@@ -971,6 +980,43 @@ class PolestarCoordinator(DataUpdateCoordinator[PolestarVehicleData]):
             return
         self._awake_until = time.monotonic() + _AWAKE_AFTER_ACTIVITY_SECONDS
         self._wake.set()
+        self._wake_streams()
+
+    def _note_command(self) -> None:
+        self._last_command_at = time.monotonic()
+        self._wake_streams()
+
+    def _wake_streams(self) -> None:
+        wake = self.__dict__.get("_stream_wake")
+        if wake is not None:
+            wake.set()
+
+    def _streams_lively(self) -> bool:
+        """Resubscribe closed streams at once: charging, climate or driving, the car in use or just active,
+        a trip just ended, or a command in the last STREAM_PARKED_RESUBSCRIBE_SECONDS."""
+        now = time.monotonic()
+        if now - getattr(self, "_last_command_at", 0.0) < STREAM_PARKED_RESUBSCRIBE_SECONDS:
+            return True
+        if now < getattr(self, "_awake_until", 0.0) or now < getattr(self, "_post_trip_until", 0.0):
+            return True
+        data = self.data
+        return data is None or poll_is_active(data) or car_awake(data.availability)
+
+    async def _resubscribe_pause(self, wait: float) -> None:
+        """Wait before resubscribing a stream the server closed: ``wait`` while something is happening, up to
+        STREAM_PARKED_RESUBSCRIBE_SECONDS while the car is parked (cut short as soon as something happens)."""
+        wake = self.__dict__.get("_stream_wake")
+        if wake is None:
+            wake = self._stream_wake = asyncio.Event()
+        wake.clear()
+        if self._streams_lively():
+            if wait > 0:
+                await asyncio.sleep(wait)
+            return
+        try:
+            await asyncio.wait_for(wake.wait(), timeout=max(wait, STREAM_PARKED_RESUBSCRIBE_SECONDS))
+        except TimeoutError:
+            pass
 
     def _stream_running(self, attr: str) -> bool:
         task = self._stream_tasks.get(attr)
@@ -1050,18 +1096,20 @@ class PolestarCoordinator(DataUpdateCoordinator[PolestarVehicleData]):
                     self._streamed_attrs.add(attr)
                     if self._async_apply_values({attr: merged_value}, self.next_fetch_generation()):
                         self._note_activity(attr)
+                self.__dict__.setdefault("stream_last_session", {})[attr] = time.monotonic() - subscribed_at
                 if received:
                     # Server closed a subscription after delivering data (normal
-                    # GOAWAY behaviour) — resubscribe, but never sooner than the
+                    # GOAWAY behaviour, about every 2 minutes) — resubscribe, but never sooner than the
                     # floor after the last subscribe, so a server that closes
                     # after every message cannot turn this into a request loop.
+                    # While the car is parked, wait longer (_resubscribe_pause).
                     wait = STREAM_MIN_RESUBSCRIBE_INTERVAL - (time.monotonic() - subscribed_at)
-                    if wait > 0:
-                        await asyncio.sleep(wait)
+                    await self._resubscribe_pause(max(0.0, wait))
                     continue
                 if attr in _QUIET_STREAMS and time.monotonic() - subscribed_at >= STREAM_MIN_RESUBSCRIBE_INTERVAL:
                     # A silent stream the server closed after a while: nothing went wrong, resubscribe.
                     consecutive_failures = 0
+                    await self._resubscribe_pause(0.0)
                     continue
                 # Ended without an error and without a single message: back off,
                 # otherwise this becomes an unbounded reconnect loop.

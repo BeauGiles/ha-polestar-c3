@@ -6,6 +6,11 @@ Dates are 2026.
 
 ## Unreleased
 
+### Changed
+
+- The backend ends each live update stream after about 2 minutes, and every resubscribe is a request: about 6,000 a day across the streams (29 November diagnostics: 8 to 11 subscriptions per stream in under 20 minutes). While the car is parked and nothing is happening, a closed stream now waits 5 minutes before resubscribing. Nothing is lost: the first message of the new subscription is the current state. A command, a stream showing the car in use, charging, climate or driving resubscribes at once, as before. About 70% fewer stream requests while parked. Same as Volvo C3.
+- Diagnostics show how long each stream's last subscription stayed open (`last_session_s`).
+
 ## 0.6.7 (29 November)
 
 ### Changed
