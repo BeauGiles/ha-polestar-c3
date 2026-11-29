@@ -241,6 +241,11 @@ _FETCH_ATTRS: tuple[tuple[str, str], ...] = (
 )
 # Streams that are silent while all is well (the error stream): no data for hours is normal, not a dead stream.
 _QUIET_STREAMS = frozenset({"charging_error"})
+# Charging errors: listened for while plugged in, or for this long after a command (2 or 3 connections of about
+# 2 minutes). The backend sends an error only at the moment a change fails and keeps no error state, so it can't be
+# polled; listening all the time cost a resubscribe every few minutes while parked and unplugged.
+_ERRORS_AFTER_COMMAND_SECONDS = 300.0
+_ERRORS_RECHECK_SECONDS = 60.0  # a timer, not a request; plugging in or a command wakes it at once
 # Re-read the car record (capabilities, limits, software install time) once a day, right after an OTA install
 # completes, and when the Refresh button is pressed.
 _CAR_RECORD_REFRESH_SECONDS = 24 * 3600
@@ -858,6 +863,10 @@ class PolestarCoordinator(DataUpdateCoordinator[PolestarVehicleData]):
         if self._was_driving and not driving_now:
             self._post_trip_until = now + POST_TRIP_SECONDS
             self._start_post_trip_parked_reads()
+        plugged_in = self._plugged_in_data(data)
+        if plugged_in and not getattr(self, "_was_plugged_in", False):
+            self._wake_streams()  # start listening for charging errors
+        self._was_plugged_in = plugged_in
         self._was_driving = driving_now
         # A working battery stream pushes the charge level, so charging alone doesn't need the faster poll.
         battery_streamed = self._stream_delivering("battery") if hasattr(self, "_streamed_attrs") else False
@@ -1050,6 +1059,34 @@ class PolestarCoordinator(DataUpdateCoordinator[PolestarVehicleData]):
         data = self.data
         return data is None or poll_is_active(data) or car_awake(data.availability)
 
+    def _plugged_in(self) -> bool:
+        return self._plugged_in_data(self.data)
+
+    @staticmethod
+    def _plugged_in_data(data: Any) -> bool:
+        battery = getattr(data, "battery", None)
+        return battery is not None and (
+            bool(getattr(battery, "is_charging", False))
+            or getattr(getattr(battery, "charger_connection_status", None), "name", "") == "CONNECTED"
+        )
+
+    def _errors_matter(self) -> bool:
+        """Listen for charging errors only while plugged in or just after a command."""
+        if time.monotonic() - getattr(self, "_last_command_at", float("-inf")) < _ERRORS_AFTER_COMMAND_SECONDS:
+            return True
+        return self._plugged_in()
+
+    async def _wait_until_errors_matter(self) -> None:
+        while not self._errors_matter():
+            wake = self.__dict__.get("_stream_wake")
+            if wake is None:
+                wake = self._stream_wake = asyncio.Event()
+            try:
+                await asyncio.wait_for(wake.wait(), timeout=_ERRORS_RECHECK_SECONDS)
+            except TimeoutError:
+                pass
+            await asyncio.sleep(0)
+
     async def _resubscribe_pause(self, wait: float, attr: str = "") -> None:
         """Wait before resubscribing a stream the server closed: ``wait`` while something is happening; while
         parked, the lookout (doors and locks) after STREAM_LOOKOUT_RESUBSCRIBE_SECONDS and the rest up to
@@ -1138,6 +1175,8 @@ class PolestarCoordinator(DataUpdateCoordinator[PolestarVehicleData]):
         """Run a single long-lived stream and merge updates into coordinator state."""
         consecutive_failures = 0
         while True:
+            if attr == "charging_error":
+                await self._wait_until_errors_matter()
             subscribed_at = time.monotonic()
             try:
                 received = False
@@ -1163,7 +1202,8 @@ class PolestarCoordinator(DataUpdateCoordinator[PolestarVehicleData]):
                 if attr in _QUIET_STREAMS and time.monotonic() - subscribed_at >= STREAM_MIN_RESUBSCRIBE_INTERVAL:
                     # A silent stream the server closed after a while: nothing went wrong, resubscribe.
                     consecutive_failures = 0
-                    await self._resubscribe_pause(0.0, attr)
+                    if attr != "charging_error":  # that one resubscribes at once while errors matter
+                        await self._resubscribe_pause(0.0, attr)
                     continue
                 # Ended without an error and without a single message: back off,
                 # otherwise this becomes an unbounded reconnect loop.

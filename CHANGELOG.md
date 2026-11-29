@@ -13,6 +13,7 @@ Dates are 2026.
 
 ### Changed
 
+- The charging error stream is only open while the car is plugged in, or for 5 minutes after a command from Home Assistant (two or three connections). The backend sends an error only at the moment a charging or timer change fails and keeps no error state, so it can't be polled, but listening all the time cost a resubscribe every few minutes while parked and unplugged. Errors from changes made in the Polestar app while unplugged are no longer caught here; the app shows those itself. Matches Volvo C3.
 - The parked location is polled instead of streamed, as on Volvo C3. Its stream rarely pushed while each resubscribe was a request (200 to 700 a day). It is read every poll while the car is in use, 1 and 3 minutes after a trip ends (the spot read during the drive is dropped then), and every 15 minutes while parked. The live location stream, the position while driving, stays.
 - The options screen is worded the same as Volvo C3's. It no longer says polling can't wake the car, since that hasn't been confirmed.
 - Charge and timer settings (target charge level, amp limit, charge timer, climate timers) are read every 30 minutes while the car is parked, unplugged and quiet, instead of every 5. While the car is in use or plugged in (charging or not) they are still read every 5 minutes, and a change made from Home Assistant still shows at once. About 950 fewer requests a day while parked.
