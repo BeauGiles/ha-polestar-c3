@@ -61,7 +61,7 @@ def charging_status(battery: Any) -> str | None:
 
 
 def install_time_attributes(software: Any) -> dict[str, Any]:
-    """How long the offered update takes to install, and when it may be scheduled, in minutes (as Volvo C3)."""
+    """How long the offered update takes to install, and when it may be scheduled, in minutes."""
     if software is None:
         return {}
     rules = getattr(software, "scheduling_rules", None)
@@ -224,13 +224,13 @@ _CLIMATE_ACTIONS = {
 
 
 def climate_action(climate: Any) -> str | None:
-    """Heating, cooling, ventilating or not_required (same words as the Volvo integration)."""
+    """Heating, cooling, ventilating or not_required."""
     name = enum_name(getattr(climate, "heat_or_cool_action", None))
     return _CLIMATE_ACTIONS.get(name) if name else None
 
 
 def climate_attributes(climate: Any) -> dict[str, Any]:
-    """Attributes for the Climate switch, matching the Volvo integration's names."""
+    """Attributes for the Climate switch."""
     if climate is None:
         return {}
     attrs: dict[str, Any] = {
@@ -324,7 +324,7 @@ def sync_attributes(metadata: Any) -> dict[str, Any]:
     return attrs
 
 
-# WeatherProtos.WeatherCondition in the Volvo app (Volvo C3 uses the same names).
+# WeatherProtos.WeatherCondition in the Volvo app (the app's names).
 WEATHER_CONDITIONS = {1: "Cloudy", 2: "Partly cloudy", 3: "Sunny", 4: "Rainy", 5: "Snowy"}
 
 
@@ -357,7 +357,7 @@ def charge_timer_active(charge_timer: Any) -> bool | None:
 
 
 def entry_title(model_name: str | None, model_year: int | None, vin: str) -> str:
-    """Config entry title in the Volvo integration's style: "Polestar 2 2026" (VIN when the year is unknown)."""
+    """Config entry title: "Polestar 2 2026" (VIN when the year is unknown)."""
     model = model_name or "Polestar"
     return f"{model} {model_year}" if model_year else f"{model} {vin}"
 
@@ -436,7 +436,7 @@ RATE_LIMIT_MAX_SECONDS = 3600.0
 
 
 class RateLimit:
-    """Tracks a "too many requests" pause. Clock injectable for tests (same as Volvo C3's)."""
+    """Tracks a "too many requests" pause. Clock injectable for tests."""
 
     def __init__(self, clock: Any = None) -> None:
         self._clock = clock or time.monotonic
@@ -734,7 +734,7 @@ def service_plan_attributes(plan: dict[str, Any] | None) -> dict[str, Any]:
 
 
 def release_notes(text: str | None) -> str | None:
-    """The app's release notes as plain Markdown (same converter as Volvo C3).
+    """The app's release notes as plain Markdown.
 
     The backend sends them in its own markup: ``<textblock>`` paragraphs, ``<linefeed/>`` line breaks and
     sometimes ``<bullet>`` items. Anything else is dropped as a tag; the words are kept.

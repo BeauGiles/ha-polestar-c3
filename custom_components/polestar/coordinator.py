@@ -118,7 +118,7 @@ _LOOKOUT_STREAMS = frozenset({"exterior"})
 # Streams that don't change while the car is driven (Home Assistant history 26-29 Nov 2026: the odometer, cabin air
 # quality and parking climate changed only at the start or end of a trip, on a Polestar 2 and an XC40). While
 # driving they wait instead of resubscribing every 2 minutes, and resubscribe as soon as the trip ends; the first
-# reading is the current state. The 30 minute poll safety net still covers a long drive. Same as Volvo C3.
+# reading is the current state. The 30 minute poll safety net still covers a long drive.
 _DRIVING_PAUSED_STREAMS = frozenset({"odometer", "climate", "precleaning"})
 _DRIVING_RECHECK_SECONDS = 15.0  # a timer, not a request
 _COMMAND_INVOCATION_SUCCESS = {
@@ -266,7 +266,7 @@ _SLOW_FETCH_SECONDS: dict[str, float] = {
     "dashboard": 900.0,
     "charge_locations": 900.0,
     # The parked position only changes after a trip: every poll while in use, re-read 1 and 3 minutes after a trip
-    # (_POST_TRIP_PARKED_READS), every 15 minutes otherwise. Same as Volvo C3.
+    # (_POST_TRIP_PARKED_READS), every 15 minutes otherwise.
     "parked_location": 900.0,
     # Charge and timer settings only change when someone changes them (a command here re-reads its own at once):
     # every 30 minutes while parked, unplugged and quiet; every _SETTINGS_ACTIVE_SECONDS while in use or plugged in.

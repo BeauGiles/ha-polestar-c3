@@ -209,7 +209,7 @@ BINARY_SENSORS: tuple[PolestarBinarySensorDescription, ...] = (
     ),
     PolestarBinarySensorDescription(
         key="engine_coolant_problem",
-        # Health field 7, as on Volvo C3 ("Engine coolant low"). Hidden when the car never reports a level.
+        # Health field 7 ("Engine coolant low"). Hidden when the car never reports a level.
         required_data=lambda d: d.health is None
         or d.health.engine_coolant_level_warning.name != "UNSPECIFIED",
         icon_off="mdi:coolant-temperature",
