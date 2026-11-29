@@ -551,7 +551,13 @@ SENSORS: tuple[PolestarSensorDescription, ...] = (
         translation_key="software_version",
         icon="mdi:update",
         entity_category=EntityCategory.DIAGNOSTIC,
-        value_fn=lambda d: d.software.new_sw_version if d.software else None,
+        # The installed version: the car record's, from the coordinator (see native_value). OTA discovery's
+        # new_sw_version is the offered update, so it is only a fallback once that install is done.
+        value_fn=lambda d: (
+            d.software.new_sw_version or None
+            if d.software and d.software.state == SoftwareState.INSTALLATION_COMPLETED
+            else None
+        ),
     ),
     PolestarSensorDescription(
         key="software_state",
@@ -694,10 +700,9 @@ class PolestarSensor(PolestarEntity, SensorEntity):
     def native_value(self) -> StateType | None:
         if self.coordinator.data is None:
             return None
-        value = _safe(self.entity_description.value_fn, self.coordinator.data)
-        if value is None and self.entity_description.key == "software_version":
-            return self.coordinator.installed_version_cache  # OTA service empty: use the car record
-        return value
+        if self.entity_description.key == "software_version" and self.coordinator.installed_version_cache:
+            return self.coordinator.installed_version_cache  # the installed version, from the car record
+        return _safe(self.entity_description.value_fn, self.coordinator.data)
 
     @property
     def extra_state_attributes(self) -> dict[str, Any]:
