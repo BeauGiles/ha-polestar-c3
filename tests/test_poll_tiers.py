@@ -255,3 +255,19 @@ def test_a_trip_ending_drops_the_parked_location_and_re_reads_it_twice(setup, mo
     asyncio.run(started[0])
     assert sleeps == [60, 120] and reads == [("parked_location",), ("parked_location",)]
     assert "parked_location" not in module.PolestarCoordinator._STREAMS
+
+
+def test_charging_errors_are_listened_for_only_while_plugged_in_or_after_a_command(setup):
+    module, coordinator, clock = setup
+    coordinator._last_command_at = clock.t - 1000
+    coordinator.data = module.PolestarVehicleData()
+    assert coordinator._errors_matter() is False
+    coordinator.data = module.PolestarVehicleData(
+        battery=SimpleNamespace(is_charging=False, charger_connection_status=SimpleNamespace(name="CONNECTED"))
+    )
+    assert coordinator._errors_matter() is True
+    coordinator.data = module.PolestarVehicleData()
+    coordinator._last_command_at = clock.t - 200
+    assert coordinator._errors_matter() is True  # within 5 minutes of a command
+    clock.t += 120
+    assert coordinator._errors_matter() is False
