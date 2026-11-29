@@ -6,6 +6,8 @@ Dates are 2026.
 
 ## Unreleased
 
+## 0.6.6 (29 November)
+
 ### Changed
 
 - The background check of usage mode (driving or parked) now runs every minute only while the car is in use. While it is parked it waits until a live update shows activity (unlocked, a door opened, the climate started, the car moved), and the normal poll still reads usage mode. Charging updates don't count, and neither does Inactive, which both cars report while charging. The Target SoC and amp limit are re-read every 5 minutes instead of every minute (and still straight after a change from Home Assistant). Before, all three were read every minute around the clock, about 4,300 calls a day.
