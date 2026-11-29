@@ -115,6 +115,12 @@ _AWAKE_AFTER_ACTIVITY_SECONDS = 300.0
 _WAKE_STREAMS = frozenset({"exterior", "climate", "odometer", "location"})
 # Streams that keep resubscribing quickly while parked (see STREAM_LOOKOUT_RESUBSCRIBE_SECONDS).
 _LOOKOUT_STREAMS = frozenset({"exterior"})
+# Streams that don't change while the car is driven (Home Assistant history 26-29 Nov 2026: the odometer, cabin air
+# quality and parking climate changed only at the start or end of a trip, on a Polestar 2 and an XC40). While
+# driving they wait instead of resubscribing every 2 minutes, and resubscribe as soon as the trip ends; the first
+# reading is the current state. The 30 minute poll safety net still covers a long drive. Same as Volvo C3.
+_DRIVING_PAUSED_STREAMS = frozenset({"odometer", "climate", "precleaning"})
+_DRIVING_RECHECK_SECONDS = 15.0  # a timer, not a request
 _COMMAND_INVOCATION_SUCCESS = {
     InvocationStatus.SENT,
     InvocationStatus.DELIVERED,
@@ -863,6 +869,7 @@ class PolestarCoordinator(DataUpdateCoordinator[PolestarVehicleData]):
         if self._was_driving and not driving_now:
             self._post_trip_until = now + POST_TRIP_SECONDS
             self._start_post_trip_parked_reads()
+            self._wake_streams()  # resubscribe the streams held while driving
         plugged_in = self._plugged_in_data(data)
         if plugged_in and not getattr(self, "_was_plugged_in", False):
             self._wake_streams()  # start listening for charging errors
@@ -1059,6 +1066,41 @@ class PolestarCoordinator(DataUpdateCoordinator[PolestarVehicleData]):
         data = self.data
         return data is None or poll_is_active(data) or car_awake(data.availability)
 
+    def _driving(self) -> bool:
+        return bool(in_use(getattr(self.data, "availability", None)))
+
+    async def _wait_until_trip_ends(self) -> None:
+        """Hold a _DRIVING_PAUSED_STREAMS stream while the car is driven; the trip ending wakes it."""
+        while self._driving():
+            wake = self.__dict__.get("_stream_wake")
+            if wake is None:
+                wake = self._stream_wake = asyncio.Event()
+            wake.clear()  # while driving every stream resubscribes at once, so no parked wait is cut short here
+            try:
+                await asyncio.wait_for(wake.wait(), timeout=_DRIVING_RECHECK_SECONDS)
+            except TimeoutError:
+                pass
+            await asyncio.sleep(0)
+
+    async def _tracked_error_stream(self, stream_factory: Callable[[], Any]):
+        """The charging error stream, noting while it is open (for diagnostics)."""
+        self._errors_connected = True
+        try:
+            async for value in stream_factory():
+                yield value
+        finally:
+            self._errors_connected = False
+
+    def charging_error_listener(self) -> dict[str, Any]:
+        """For diagnostics: is the charging error stream open, and why (see _errors_matter)."""
+        if time.monotonic() - getattr(self, "_last_command_at", float("-inf")) < _ERRORS_AFTER_COMMAND_SECONDS:
+            reason = "after a command"
+        elif self._plugged_in():
+            reason = "plugged in"
+        else:
+            reason = "waiting: unplugged and no recent command"
+        return {"listening": bool(getattr(self, "_errors_connected", False)), "reason": reason}
+
     def _plugged_in(self) -> bool:
         return self._plugged_in_data(self.data)
 
@@ -1094,6 +1136,9 @@ class PolestarCoordinator(DataUpdateCoordinator[PolestarVehicleData]):
         wake = self.__dict__.get("_stream_wake")
         if wake is None:
             wake = self._stream_wake = asyncio.Event()
+        if attr in _DRIVING_PAUSED_STREAMS and self._driving():
+            await self._wait_until_trip_ends()
+            return
         wake.clear()
         if self._streams_lively():
             if wait > 0:
@@ -1180,8 +1225,17 @@ class PolestarCoordinator(DataUpdateCoordinator[PolestarVehicleData]):
             subscribed_at = time.monotonic()
             try:
                 received = False
-                async for value in stream_factory():
+                in_this_subscription = 0
+                async for value in (
+                    self._tracked_error_stream(stream_factory) if attr == "charging_error" else stream_factory()
+                ):
                     received = True
+                    in_this_subscription += 1
+                    counts = self.__dict__.setdefault("stream_counts", {})
+                    attr_counts = counts.setdefault(attr, {"readings": 0, "pushed_updates": 0})
+                    attr_counts["readings"] += 1
+                    if in_this_subscription >= 2:  # the first is the current state; later ones are pushes
+                        attr_counts["pushed_updates"] += 1
                     consecutive_failures = 0
                     self._stream_last_data[attr] = time.monotonic()
                     current = self.data or PolestarVehicleData()
@@ -1190,6 +1244,9 @@ class PolestarCoordinator(DataUpdateCoordinator[PolestarVehicleData]):
                     if self._async_apply_values({attr: merged_value}, self.next_fetch_generation()):
                         self._note_activity(attr)
                 self.__dict__.setdefault("stream_last_session", {})[attr] = time.monotonic() - subscribed_at
+                self.__dict__.setdefault("stream_subscriptions", {})[attr] = (
+                    self.__dict__.get("stream_subscriptions", {}).get(attr, 0) + 1
+                )
                 if received:
                     # Server closed a subscription after delivering data (normal
                     # GOAWAY behaviour, about every 2 minutes) — resubscribe, but never sooner than the

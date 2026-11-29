@@ -271,3 +271,56 @@ def test_charging_errors_are_listened_for_only_while_plugged_in_or_after_a_comma
     assert coordinator._errors_matter() is True  # within 5 minutes of a command
     clock.t += 120
     assert coordinator._errors_matter() is False
+
+
+def test_odometer_climate_and_air_purification_wait_while_driving(setup):
+    module, coordinator, _ = setup
+    coordinator.data = module.PolestarVehicleData(availability=Availability(usage_mode=UsageMode.DRIVING))
+    held = []
+
+    async def hold():
+        held.append(1)
+
+    coordinator._wait_until_trip_ends = hold
+    for attr in ("odometer", "climate", "precleaning"):
+        asyncio.run(coordinator._resubscribe_pause(0.0, attr))
+    asyncio.run(coordinator._resubscribe_pause(0.0, "battery"))  # keeps resubscribing at once while driving
+    assert held == [1, 1, 1]
+    coordinator.data = module.PolestarVehicleData(availability=Availability(usage_mode=UsageMode.INACTIVE))
+    assert coordinator._driving() is False
+
+
+def test_a_trip_ending_wakes_the_held_streams(setup):
+    module, coordinator, _ = setup
+    woken = []
+    coordinator._wake_streams = lambda: woken.append(1)
+    coordinator._start_post_trip_parked_reads = lambda: None
+    coordinator._was_driving = True
+    coordinator._adapt_poll_interval(module.PolestarVehicleData(availability=Availability(usage_mode=UsageMode.INACTIVE)))
+    assert woken
+
+
+def test_diagnostics_count_pushed_updates_and_say_why_errors_are_listened_for(setup):
+    module, coordinator, clock = setup
+    values = iter([1, 2, 3])
+
+    async def stream():
+        for v in values:
+            yield v
+
+    coordinator.data = module.PolestarVehicleData()
+    coordinator._last_command_at = clock.t - 1000
+    coordinator._merge_partial_update = lambda attr, prev, value: value
+    coordinator._async_apply_values = lambda values, generation: False
+    coordinator.next_fetch_generation = lambda: 0
+
+    async def stop(wait, attr=""):
+        raise asyncio.CancelledError
+
+    coordinator._resubscribe_pause = stop
+    with pytest.raises(asyncio.CancelledError):
+        asyncio.run(coordinator._async_run_stream("battery", stream))
+    assert coordinator.stream_counts["battery"] == {"readings": 3, "pushed_updates": 2}
+    assert coordinator.charging_error_listener() == {
+        "listening": False, "reason": "waiting: unplugged and no recent command"
+    }
