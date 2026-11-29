@@ -6,6 +6,8 @@ Dates are 2026.
 
 ## Unreleased
 
+## 0.6.9 (29 November)
+
 ### Changed
 
 - While parked, the doors and locks stream still resubscribes 30 seconds after the backend closes it, so a door, lock, unlock or the alarm shows within about 30 seconds instead of up to 5 minutes. A change on it keeps every stream live for 5 minutes and resubscribes the waiting ones at once (usage mode is then checked every minute). The other streams keep the 5 minute wait while parked.
