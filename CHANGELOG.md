@@ -6,6 +6,11 @@ Dates are 2026.
 
 ## Unreleased
 
+### Changed
+
+- Charge and timer settings (target charge level, amp limit, charge timer, climate timers) are read every 30 minutes while the car is parked, unplugged and quiet, instead of every 5. While the car is in use or plugged in (charging or not) they are still read every 5 minutes, and a change made from Home Assistant still shows at once. About 950 fewer requests a day while parked.
+- Health (service due, warning lights) is read every 5 minutes while the car is in use instead of every poll. Still every 15 minutes while parked.
+
 ## 0.6.9 (29 November)
 
 ### Changed
