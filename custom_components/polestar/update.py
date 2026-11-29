@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from datetime import UTC, datetime
+from typing import Any
 
 from homeassistant.components.update import (
     UpdateDeviceClass,
@@ -20,7 +21,7 @@ from .const import DOMAIN
 from .coordinator import PolestarCoordinator
 from .entity import PolestarEntity
 from polestar_api.models.ota import SoftwareState
-from .utils import enum_name, release_notes, timestamp_to_iso
+from .utils import enum_name, install_time_attributes, release_notes, timestamp_to_iso
 
 PARALLEL_UPDATES = 1
 
@@ -140,7 +141,7 @@ class PolestarOtaUpdate(PolestarEntity, UpdateEntity, RestoreEntity):
         return release_notes(software.description.long_desc) or release_notes(software.description.short_desc)
 
     @property
-    def extra_state_attributes(self) -> dict[str, str | None]:
+    def extra_state_attributes(self) -> dict[str, Any]:
         software = self.coordinator.data.software if self.coordinator.data else None
         schedule = self.coordinator.data.ota_schedule if self.coordinator.data else None
         return {
@@ -153,6 +154,7 @@ class PolestarOtaUpdate(PolestarEntity, UpdateEntity, RestoreEntity):
             "scheduler_set_by": enum_name(schedule.set_by) if schedule else None,
             # When the current software was installed (car record field 92). Not sent before a car's first OTA.
             "installed_at": _installed_at(getattr(self._vehicle, "software_installed_at", None)),
+            **install_time_attributes(software),
         }
 
     async def async_install(

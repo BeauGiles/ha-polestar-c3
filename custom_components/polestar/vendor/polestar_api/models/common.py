@@ -15,6 +15,13 @@ class Timestamp(ProtoMessage, schema={1: "seconds", 2: "nanos"}):
 
 
 @dataclass(frozen=True)
+class Duration(ProtoMessage, schema={1: "seconds", 2: "nanos"}):
+    """google.protobuf.Duration."""
+    seconds: int = 0
+    nanos: int = 0
+
+
+@dataclass(frozen=True)
 class TimestampShort(ProtoMessage, schema={1: "seconds"}):
     """Timestamp with uint32 seconds (max Feb 2106)."""
     seconds: int = 0

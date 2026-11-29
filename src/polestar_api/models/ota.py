@@ -6,7 +6,7 @@ from dataclasses import dataclass
 from enum import IntEnum
 
 from ..wire import ProtoMessage
-from .common import Timestamp
+from .common import Duration, Timestamp
 
 
 class SoftwareState(IntEnum):
@@ -58,21 +58,37 @@ class ScheduleInfo(ProtoMessage, schema={2: "scheduled_at"}):
 
 
 @dataclass(frozen=True)
+class SchedulingRules(ProtoMessage, schema={
+    1: "minimum_schedule_time_from_now",
+    2: "maximum_schedule_time_from_now",
+    3: "reschedule_time_limit",
+}):
+    """How far ahead an install can be scheduled, and the reschedule limit."""
+    minimum_schedule_time_from_now: Duration | None = None
+    maximum_schedule_time_from_now: Duration | None = None
+    reschedule_time_limit: Duration | None = None
+
+
+@dataclass(frozen=True)
 class CarSoftwareInfo(ProtoMessage, schema={
     1: "software_id",
     2: "description",
     3: "qb_code",
     4: "state",
+    5: "estimated_installation_time",
     6: "new_sw_version",
     8: "schedule_info",
+    9: "scheduling_rules",
     10: "state_timestamp",
 }):
     software_id: str = ""
     description: SoftwareDescription | None = None
     qb_code: str = ""
     state: SoftwareState = SoftwareState.UNKNOWN
+    estimated_installation_time: Duration | None = None  # the XC40 sent 5400 s for 5.2.16
     new_sw_version: str = ""
     schedule_info: ScheduleInfo | None = None
+    scheduling_rules: SchedulingRules | None = None
     state_timestamp: Timestamp | None = None
 
 

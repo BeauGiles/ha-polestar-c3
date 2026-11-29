@@ -59,6 +59,20 @@ def charging_status(battery: Any) -> str | None:
     return basic if basic in CHARGING_STATUS_OPTIONS else None
 
 
+def install_time_attributes(software: Any) -> dict[str, Any]:
+    """How long the offered update takes to install, and when it may be scheduled, in minutes (as Volvo C3)."""
+    if software is None:
+        return {}
+    rules = getattr(software, "scheduling_rules", None)
+    durations = {
+        "estimated_install_minutes": getattr(software, "estimated_installation_time", None),
+        "earliest_schedule_minutes_ahead": getattr(rules, "minimum_schedule_time_from_now", None),
+        "latest_schedule_minutes_ahead": getattr(rules, "maximum_schedule_time_from_now", None),
+        "reschedule_limit_minutes": getattr(rules, "reschedule_time_limit", None),
+    }
+    return {name: round(d.seconds / 60) for name, d in durations.items() if d is not None}
+
+
 def time_to_minutes(value: dt_time) -> int:
     """Convert a time object to minutes after midnight."""
     return (value.hour * 60) + value.minute
@@ -309,15 +323,22 @@ def sync_attributes(metadata: Any) -> dict[str, Any]:
     return attrs
 
 
+# WeatherProtos.WeatherCondition in the Volvo app (Volvo C3 uses the same names).
+WEATHER_CONDITIONS = {1: "Cloudy", 2: "Partly cloudy", 3: "Sunny", 4: "Rainy", 5: "Snowy"}
+
+
 def weather_attributes(weather: Any) -> dict[str, Any]:
-    """When the weather service says the outside temperature was taken (it is a lookup at the car's location)."""
+    """When the weather service says the outside temperature was taken (a lookup at the car's location), and its condition."""
     millis = getattr(weather, "timestamp_epoch_millis", 0) if weather else 0
-    if not millis:
-        return {}
-    return {
-        "report_time": datetime.fromtimestamp(millis / 1000, tz=dt_util.UTC).isoformat(),
-        "source": "weather service",
-    }
+    attrs: dict[str, Any] = {}
+    if millis:
+        attrs["report_time"] = datetime.fromtimestamp(millis / 1000, tz=dt_util.UTC).isoformat()
+        attrs["source"] = "weather service"
+    code = getattr(weather, "condition_code", 0) if weather else 0
+    if isinstance(code, int) and not isinstance(code, bool) and code > 0:
+        attrs["condition_code"] = code
+        attrs["condition"] = WEATHER_CONDITIONS.get(code)
+    return attrs
 
 
 def charge_timer_active(charge_timer: Any) -> bool | None:
