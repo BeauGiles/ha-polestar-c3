@@ -6,6 +6,8 @@ Dates are 2026.
 
 ## Unreleased
 
+## 0.6.7 (29 November)
+
 ### Changed
 
 - "At a charge location" is no longer asked on every poll when the car has no saved charge locations (it can't be at one). The Polestar 2 has none, so this saves about 144 calls a day. Volvo C3 already did this. The Refresh button still asks.
