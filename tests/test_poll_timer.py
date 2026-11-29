@@ -275,3 +275,18 @@ def test_unsupported_poll_keeps_a_streamed_value_but_clears_others(monkeypatch):
 
     assert coordinator._unsupported_value("odometer", previous) == "streamed"
     assert coordinator._unsupported_value("weather", previous) is None
+
+
+@pytest.mark.asyncio
+async def test_the_doors_stream_keeps_resubscribing_every_30_seconds_while_parked(monkeypatch):
+    module, _ = _load(monkeypatch, FakeRegistry())
+    coordinator = _push_coordinator(module)
+    coordinator.data = module.PolestarVehicleData()
+    sleeps: list[float] = []
+
+    async def fake_sleep(delay: float) -> None:
+        sleeps.append(delay)
+
+    monkeypatch.setattr(module.asyncio, "sleep", fake_sleep)
+    await coordinator._resubscribe_pause(0.0, "exterior")
+    assert sleeps == [module.STREAM_LOOKOUT_RESUBSCRIBE_SECONDS]

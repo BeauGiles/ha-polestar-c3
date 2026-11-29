@@ -31,6 +31,9 @@ STREAM_MIN_RESUBSCRIBE_INTERVAL = 30  # seconds between subscribes after a clean
 # this long before resubscribing; the first message is the current state, so a change in the gap is only delayed.
 # Activity (a command, a stream showing the car in use, charging, climate) ends the wait early.
 STREAM_PARKED_RESUBSCRIBE_SECONDS = 300
+# The doors and locks stream is the lookout: while parked it still resubscribes after this long, so a door, lock,
+# unlock or the alarm shows within about 30 s and wakes the other streams.
+STREAM_LOOKOUT_RESUBSCRIBE_SECONDS = 30
 STREAM_MAX_RETRIES = 10
 
 SERVICE_START_CLIMATE = "start_climate"
