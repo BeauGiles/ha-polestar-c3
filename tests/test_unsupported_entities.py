@@ -771,13 +771,26 @@ def test_car_without_air_purification_hides_the_pre_cleaning_entities(monkeypatc
     assert _coordinator_for(module).is_fetch_supported("precleaning")  # unknown keeps it
 
 
-@pytest.mark.asyncio
-async def test_availability_loop_also_rereads_the_charge_limits(monkeypatch):
+def _loop_coordinator(monkeypatch, mode):
     import asyncio
+    from types import SimpleNamespace
+
+    from polestar_api.models.availability import UsageMode
 
     coordinator_module, _ = _load(monkeypatch, FakeRegistry())
     coordinator = _coordinator(coordinator_module, FakeVehicle({}))
+    coordinator._wake = asyncio.Event()
+    coordinator._awake_until = 0.0
+    coordinator.data = SimpleNamespace(availability=SimpleNamespace(usage_mode=getattr(UsageMode, mode)))
     calls: list[tuple[str, ...]] = []
+    return coordinator, calls
+
+
+@pytest.mark.asyncio
+async def test_availability_loop_checks_every_interval_while_driving(monkeypatch):
+    import asyncio
+
+    coordinator, calls = _loop_coordinator(monkeypatch, "DRIVING")
 
     async def fake_refresh(*attrs):
         calls.append(attrs)
@@ -786,9 +799,69 @@ async def test_availability_loop_also_rereads_the_charge_limits(monkeypatch):
 
     coordinator.async_request_attrs_refresh = fake_refresh
     with pytest.raises(asyncio.CancelledError):
-        await coordinator._async_availability_loop(interval=0.001)
+        await coordinator._async_availability_loop(interval=0.001, limits_every=3600)
+    # The charge limits only on the first pass; usage mode every pass.
+    assert calls == [("availability", "target_soc", "amp_limit"), ("availability",), ("availability",)]
 
-    assert calls == [("availability", "target_soc", "amp_limit")] * 3
+
+@pytest.mark.asyncio
+async def test_availability_loop_sleeps_while_parked_until_a_stream_shows_activity(monkeypatch):
+    import asyncio
+
+    coordinator, calls = _loop_coordinator(monkeypatch, "ABANDONED")
+    woke = asyncio.Event()
+
+    async def fake_refresh(*attrs):
+        calls.append(attrs)
+        if "availability" in attrs:
+            woke.set()
+            raise asyncio.CancelledError
+
+    coordinator.async_request_attrs_refresh = fake_refresh
+    task = asyncio.create_task(coordinator._async_availability_loop(interval=0.001, limits_every=3600))
+    await asyncio.sleep(0.05)
+    # Parked: only the charge limits were read, and the loop is waiting.
+    assert calls == [("target_soc", "amp_limit")] and not task.done()
+    coordinator._note_activity("battery")  # charging updates don't count as activity
+    await asyncio.sleep(0.05)
+    assert len(calls) == 1
+    coordinator._note_activity("exterior")  # unlocked or a door opened
+    await asyncio.wait_for(woke.wait(), timeout=1)
+    assert calls[-1] == ("availability",)
+    with pytest.raises(asyncio.CancelledError):
+        await task
+
+
+@pytest.mark.asyncio
+async def test_availability_loop_rereads_the_charge_limits_when_due_while_parked(monkeypatch):
+    import asyncio
+
+    coordinator, calls = _loop_coordinator(monkeypatch, "ABANDONED")
+
+    async def fake_refresh(*attrs):
+        calls.append(attrs)
+        if len(calls) == 2:
+            raise asyncio.CancelledError
+
+    coordinator.async_request_attrs_refresh = fake_refresh
+    with pytest.raises(asyncio.CancelledError):
+        await coordinator._async_availability_loop(interval=0.001, limits_every=0.01)
+    assert calls == [("target_soc", "amp_limit")] * 2
+
+
+def test_inactive_counts_as_parked_not_in_use(monkeypatch):
+    from types import SimpleNamespace
+
+    from polestar_api.models.availability import UsageMode
+
+    module, _ = _load(monkeypatch, FakeRegistry())
+    awake = module.car_awake
+    # Both cars report INACTIVE while charging and just after parking, so it must not keep the loop running.
+    assert awake(SimpleNamespace(usage_mode=UsageMode.INACTIVE)) is False
+    assert awake(SimpleNamespace(usage_mode=UsageMode.ABANDONED)) is False
+    assert awake(SimpleNamespace(usage_mode=UsageMode.DRIVING)) is True
+    assert awake(SimpleNamespace(usage_mode=UsageMode.CONVENIENCE)) is True
+    assert awake(None) is False
 
 
 def _adaptive(monkeypatch, idle=600.0, active=120.0):
