@@ -26,6 +26,11 @@ CONF_ACTIVE_INTERVAL = "active_interval"
 POST_TRIP_SECONDS = 300  # keep the active interval this long after driving stops
 STREAM_RETRY_DELAY = 30  # seconds (initial, doubles each retry)
 STREAM_MIN_RESUBSCRIBE_INTERVAL = 30  # seconds between subscribes after a clean close
+# The backend ends each stream after about 2 minutes even while healthy (29 Nov 2026 diagnostics: 8 subscriptions per
+# stream in 15.5 minutes), and every resubscribe is a request. While the car is parked and nothing is happening, wait
+# this long before resubscribing; the first message is the current state, so a change in the gap is only delayed.
+# Activity (a command, a stream showing the car in use, charging, climate) ends the wait early.
+STREAM_PARKED_RESUBSCRIBE_SECONDS = 300
 STREAM_MAX_RETRIES = 10
 
 SERVICE_START_CLIMATE = "start_climate"

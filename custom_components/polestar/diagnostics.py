@@ -77,6 +77,10 @@ def _stream_diagnostics(coordinator: PolestarCoordinator) -> dict[str, Any]:
             "seconds_since_last_data": (
                 round(now - last_data, 1) if last_data is not None else None
             ),
+            # How long the last subscription stayed open before the server ended it.
+            "last_session_s": (
+                round(session) if (session := (getattr(coordinator, "stream_last_session", None) or {}).get(attr)) is not None else None
+            ),
         }
         if task is not None and task.done() and not task.cancelled():
             err = task.exception()

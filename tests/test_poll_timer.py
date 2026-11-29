@@ -169,6 +169,7 @@ async def test_resubscribe_after_clean_close_respects_the_floor(monkeypatch):
         sleeps.append(delay)
 
     monkeypatch.setattr(module.asyncio, "sleep", fake_sleep)
+    coordinator._last_command_at = clock[0]  # something is happening: resubscribe at the floor
 
     calls = 0
 
@@ -185,6 +186,26 @@ async def test_resubscribe_after_clean_close_respects_the_floor(monkeypatch):
 
     assert calls == 3
     assert sleeps == [module.STREAM_MIN_RESUBSCRIBE_INTERVAL] * 2
+
+
+@pytest.mark.asyncio
+async def test_a_parked_car_waits_5_minutes_to_resubscribe_unless_something_happens(monkeypatch):
+    module, _ = _load(monkeypatch, FakeRegistry())
+    coordinator = _push_coordinator(module)
+    coordinator.data = module.PolestarVehicleData()
+    waits: list[float] = []
+    real_wait_for = asyncio.wait_for
+
+    async def fake_wait_for(awaitable, timeout):
+        waits.append(timeout)
+        return await real_wait_for(awaitable, 1)
+
+    monkeypatch.setattr(module.asyncio, "wait_for", fake_wait_for)
+    task = asyncio.create_task(coordinator._resubscribe_pause(0.0))
+    await asyncio.sleep(0)
+    assert waits == [module.STREAM_PARKED_RESUBSCRIBE_SECONDS]
+    coordinator._note_command()  # a command ends the wait at once
+    await asyncio.wait_for(task, 0.5)
 
 
 @pytest.mark.asyncio
