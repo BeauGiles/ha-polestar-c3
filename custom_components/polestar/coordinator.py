@@ -251,16 +251,21 @@ _SLOW_FETCH_SECONDS: dict[str, float] = {
     "health": 900.0,
     "dashboard": 900.0,
     "charge_locations": 900.0,
-    "charge_timer": 300.0,
-    "climate_timers": 300.0,
-    "climate_timer_settings": 300.0,
-    "target_soc": 300.0,
-    "amp_limit": 300.0,
+    # Charge and timer settings only change when someone changes them (a command here re-reads its own at once):
+    # every 30 minutes while parked, unplugged and quiet; every _SETTINGS_ACTIVE_SECONDS while in use or plugged in.
+    "charge_timer": 1800.0,
+    "climate_timers": 1800.0,
+    "climate_timer_settings": 1800.0,
+    "target_soc": 1800.0,
+    "amp_limit": 1800.0,
 }
+_SETTINGS_ATTRS = frozenset({"charge_timer", "climate_timers", "climate_timer_settings", "target_soc", "amp_limit"})
+_SETTINGS_ACTIVE_SECONDS = 300.0
 # Charge now overriding the charge timer only matters while a charger is connected: every poll then, hourly otherwise.
 _CHARGE_NOW_UNPLUGGED_SECONDS = 3600.0
-# While someone is using the car, the climate runs, or a trip just ended (0 = every poll).
-_IN_USE_FETCH_SECONDS: dict[str, float] = {"weather": 300.0, "health": 0.0, "dashboard": 0.0}
+# While someone is using the car, the climate runs, or a trip just ended (0 = every poll). Health every 5 minutes:
+# reading it every poll was a quarter of the requests on a 29 Nov 2026 drive.
+_IN_USE_FETCH_SECONDS: dict[str, float] = {"weather": 300.0, "health": 300.0, "dashboard": 0.0}
 # An attr whose live stream is running and has delivered is polled only as a safety net, at most this often.
 _STREAMED_POLL_SECONDS = 1800.0
 # A car that has said it is unreachable (power saving, no internet) for this long is polled at
@@ -692,7 +697,10 @@ class PolestarCoordinator(DataUpdateCoordinator[PolestarVehicleData]):
         """Seconds an attr may go without a poll read (0 = every poll)."""
         if attr == "charge_now":
             return 0.0 if plugged_in else _CHARGE_NOW_UNPLUGGED_SECONDS
-        ttl = _IN_USE_FETCH_SECONDS.get(attr) if in_use else None
+        if attr in _SETTINGS_ATTRS and (in_use or plugged_in):
+            ttl = _SETTINGS_ACTIVE_SECONDS
+        else:
+            ttl = _IN_USE_FETCH_SECONDS.get(attr) if in_use else None
         if ttl is None:
             ttl = _SLOW_FETCH_SECONDS.get(attr, 0.0)
         if self._stream_delivering(attr):

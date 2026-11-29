@@ -67,6 +67,31 @@ def test_an_awake_car_reads_weather_and_health_more_often(setup):
     assert "software" not in due
 
 
+def test_health_is_read_every_5_minutes_not_every_poll_while_in_use(setup):
+    module, coordinator, clock = setup
+    data = module.PolestarVehicleData(availability=Availability(usage_mode=UsageMode.DRIVING))
+    _read_everything(module, coordinator, clock)
+    clock.t += 120
+    assert "health" not in set(coordinator._attrs_due(data))
+
+
+def test_settings_every_30_minutes_parked_and_5_in_use_or_plugged_in(setup):
+    module, coordinator, clock = setup
+    settings = {"charge_timer", "climate_timers", "target_soc", "amp_limit"}
+    parked = module.PolestarVehicleData()
+    plugged = module.PolestarVehicleData(
+        battery=SimpleNamespace(is_charging=False, charger_connection_status=SimpleNamespace(name="CONNECTED"))
+    )
+    driving = module.PolestarVehicleData(availability=Availability(usage_mode=UsageMode.DRIVING))
+    _read_everything(module, coordinator, clock)
+    clock.t += 301
+    assert not settings & set(coordinator._attrs_due(parked))
+    assert settings <= set(coordinator._attrs_due(plugged))
+    assert settings <= set(coordinator._attrs_due(driving))
+    clock.t += 1500
+    assert settings <= set(coordinator._attrs_due(parked))
+
+
 def test_a_working_stream_replaces_the_poll_read(setup):
     module, coordinator, clock = setup
     data = module.PolestarVehicleData()
