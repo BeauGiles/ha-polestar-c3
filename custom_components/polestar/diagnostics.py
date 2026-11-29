@@ -81,6 +81,10 @@ def _stream_diagnostics(coordinator: PolestarCoordinator) -> dict[str, Any]:
             "last_session_s": (
                 round(session) if (session := (getattr(coordinator, "stream_last_session", None) or {}).get(attr)) is not None else None
             ),
+            # Readings since setup, and how many were pushed updates (after the first of a subscription), as on
+            # Volvo C3: shows which streams the backend actually pushes for this car.
+            "subscriptions": (getattr(coordinator, "stream_subscriptions", None) or {}).get(attr, 0),
+            **((getattr(coordinator, "stream_counts", None) or {}).get(attr) or {"readings": 0, "pushed_updates": 0}),
         }
         if task is not None and task.done() and not task.cancelled():
             err = task.exception()
@@ -198,6 +202,9 @@ def _coordinator_diagnostics(coordinator: PolestarCoordinator) -> dict[str, Any]
         "unsupported_streams": sorted(coordinator._unsupported_streams),
         "unsupported_commands": sorted(coordinator._unsupported_commands),
         "streams": _stream_diagnostics(coordinator),
+        "charging_error_listener": (
+            coordinator.charging_error_listener() if hasattr(coordinator, "charging_error_listener") else None
+        ),
         # The whole car record as last read (capabilities, limits, unknown fields), identifiers redacted.
         "car_record": async_redact_data(_serialize(getattr(coordinator.vehicle, "car_record", None)), TO_REDACT),
         "data": async_redact_data(_serialize(coordinator.data), TO_REDACT),

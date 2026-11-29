@@ -10,9 +10,12 @@ Dates are 2026.
 
 - **Settings check interval** option (minutes, default 30, between 5 and 60): how often the charge and timer settings are read while the car is parked and unplugged. Still every 5 minutes while in use or plugged in. Matches Volvo C3.
 - A **Live updates** option (on by default), as on Volvo C3. Turn it off to poll only, with no streams.
+- Diagnostics show, per stream, how many subscriptions it has made, how many readings arrived and how many of those were pushed mid-subscription (`pushed_updates`) rather than being the first reading after a resubscribe. This shows which streams are worth keeping open.
+- Diagnostics show whether the charging error stream is listening and why (`charging_error_listener`).
 
 ### Changed
 
+- While the car is being driven, the odometer, climate and air purification streams wait until the trip ends instead of resubscribing every 2 minutes. History on 26 to 29 November showed them change only at the start or end of a trip, never mid-drive. The poll still reads them while driving, and they resubscribe as soon as the trip ends. Matches Volvo C3.
 - The charging error stream is only open while the car is plugged in, or for 5 minutes after a command from Home Assistant (two or three connections). The backend sends an error only at the moment a charging or timer change fails and keeps no error state, so it can't be polled, but listening all the time cost a resubscribe every few minutes while parked and unplugged. Errors from changes made in the Polestar app while unplugged are no longer caught here; the app shows those itself. Matches Volvo C3.
 - The parked location is polled instead of streamed, as on Volvo C3. Its stream rarely pushed while each resubscribe was a request (200 to 700 a day). It is read every poll while the car is in use, 1 and 3 minutes after a trip ends (the spot read during the drive is dropped then), and every 15 minutes while parked. The live location stream, the position while driving, stays.
 - The options screen is worded the same as Volvo C3's. It no longer says polling can't wake the car, since that hasn't been confirmed.
