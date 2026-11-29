@@ -12,6 +12,10 @@ Dates are 2026.
 - Software update shows how long an offered update takes to install (`estimated_install_minutes`) and, when the backend sends them, how far ahead an install can be scheduled (`earliest_schedule_minutes_ahead`, `latest_schedule_minutes_ahead`) and `reschedule_limit_minutes`. Same as Volvo C3, where the XC40 reported 90 minutes for 5.2.16.
 - Charging status now shows the detailed states the app shows, from the newer status field the car also sends: charge level good to go, charging en route, charging to minimum level, scheduled charging will or can't finish in time, smart charging won't finish in time, and discharging to home (V2H) or to devices (V2L). Cars that send only the older field show the same states as before.
 
+### Fixed
+
+- Software version showed the *offered* update while one was waiting (for example 4.3.0 on a car still on 4.2.11), because it read OTA discovery first. It now shows the installed version from the car record, as the app's Garage screen does, and the update entity's installed version is refreshed from the car record too, so it catches up even when the backend never reports the install as completed. Matches upstream's fix for #43 (kildahldev e96711e).
+
 ## 0.6.4 (29 November)
 
 ### Fixed

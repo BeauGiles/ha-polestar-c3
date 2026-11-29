@@ -626,11 +626,13 @@ class PolestarCoordinator(DataUpdateCoordinator[PolestarVehicleData]):
         # Start from the current data: an attr the poll did not return keeps its
         # value instead of being reset (ericyew 0da9bc1).
         data = replace(self.data or previous, **values)
-        self._update_installed_version_cache(data.software)
         self._unsupported_commands.clear()
         self._adapt_poll_interval(data)
         await self._restart_dead_streams()
+        # Re-read the car record first (every 6 hours, and right after an install completes), so the installed
+        # version below is the one it now reports.
         await self._maybe_reread_car_record(data)
+        self._update_installed_version_cache(data.software)
         return data
 
     async def _maybe_reread_car_record(self, data: PolestarVehicleData) -> None:
@@ -1350,7 +1352,16 @@ class PolestarCoordinator(DataUpdateCoordinator[PolestarVehicleData]):
         raise HomeAssistantError("No OTA software id is available for this vehicle")
 
     def _update_installed_version_cache(self, software: CarSoftwareInfo | None) -> None:
-        """Track the best known installed version for OTA entity state."""
+        """Track the best known installed version for OTA entity state.
+
+        The car record (MyCars) reports what is installed, as the app's Garage screen does, so it comes first.
+        OTA discovery's ``new_sw_version`` is the *offered* update; it is used only when the car record has no
+        version and the install is reported done. (Kildahl e96711e, fixing upstream #43.)
+        """
+        installed = getattr(self.vehicle, "installed_software_version", None)
+        if installed:
+            self._installed_version_cache = installed
+            return
         if software is None or not software.new_sw_version:
             return
         if software.state in {
