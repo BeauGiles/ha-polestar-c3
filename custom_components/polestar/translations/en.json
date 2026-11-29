@@ -484,6 +484,9 @@
       "service_plan": {
         "name": "Service plan"
       },
+      "car_images": {
+        "name": "Car images"
+      },
       "software_version": {
         "name": "Software version"
       },

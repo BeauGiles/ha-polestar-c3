@@ -64,6 +64,8 @@ from .utils import (
     connection_attributes,
     connection_text,
     service_plan_attributes,
+    car_image_attributes,
+    car_image_picture,
     flatten_attributes,
     weather_attributes,
     reports_cold_battery,
@@ -78,6 +80,8 @@ _LOGGER = logging.getLogger(__name__)
 
 # The service plan rarely changes: read it at startup and then every few days.
 _SERVICE_PLAN_REFRESH = timedelta(days=3)
+# The car's pictures change only with a respray or new wheels: read them at startup and then once a day.
+_CAR_IMAGES_REFRESH = timedelta(days=1)
 
 PARALLEL_UPDATES = 0
 
@@ -679,6 +683,8 @@ async def async_setup_entry(
             info_entities.append(PolestarInternetActivationSensor(coordinator))
         if getattr(vehicle, "service_plan", None):
             info_entities.append(PolestarServicePlanSensor(coordinator, data.get("api")))
+        if getattr(vehicle, "car_images", None):
+            info_entities.append(PolestarCarImagesSensor(coordinator, data.get("api")))
         async_add_entities(info_entities)
         async_add_entities([PolestarLocationAddress(coordinator)])
 
@@ -825,6 +831,48 @@ class PolestarServicePlanSensor(PolestarEntity, SensorEntity):
     @property
     def extra_state_attributes(self) -> dict[str, Any]:
         return service_plan_attributes(getattr(self._vehicle, "service_plan", None))
+
+
+class PolestarCarImagesSensor(PolestarEntity, SensorEntity):
+    """The studio pictures of the car the Polestar app shows, each as an attribute; the state is how many.
+
+    Only created when Polestar returns pictures for the car; read when the entry loads and again once a day.
+    """
+
+    _attr_translation_key = "car_images"
+    _attr_icon = "mdi:image-multiple"
+    _attr_entity_category = EntityCategory.DIAGNOSTIC
+    _unrecorded_attributes = frozenset({MATCH_ALL})  # long links that only change with the car: keep them out
+
+    def __init__(self, coordinator, api: Any) -> None:
+        super().__init__(coordinator)
+        self._api = api
+        self._attr_unique_id = f"{self._vehicle.vin}_car_images"
+
+    async def async_added_to_hass(self) -> None:
+        await super().async_added_to_hass()
+        if self._api is not None and hasattr(self._api, "async_refresh_car_images"):
+            self.async_on_remove(async_track_time_interval(self.hass, self._async_refresh, _CAR_IMAGES_REFRESH))
+
+    async def _async_refresh(self, _now: Any = None) -> None:
+        try:
+            await self._api.async_refresh_car_images(self._vehicle)
+        except Exception as err:  # noqa: BLE001 - a failed daily read keeps the last pictures
+            _LOGGER.debug("Car images refresh failed: %s", err)
+            return
+        self.async_write_ha_state()
+
+    @property
+    def native_value(self) -> int:
+        return len(getattr(self._vehicle, "car_images", None) or {})
+
+    @property
+    def entity_picture(self) -> str | None:
+        return car_image_picture(getattr(self._vehicle, "car_images", None))
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any]:
+        return car_image_attributes(getattr(self._vehicle, "car_images", None))
 
 
 class PolestarVehicleInfoSensor(PolestarEntity, SensorEntity):

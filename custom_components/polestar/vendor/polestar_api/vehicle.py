@@ -125,6 +125,8 @@ class Vehicle:
         self.order_specification: dict | None = None
         # The service plan from the app backend (discovery.get_service_plan), or None when there is none.
         self.service_plan: dict | None = None
+        # The car's studio pictures by name (discovery.get_car_images), or None when Polestar has none.
+        self.car_images: dict[str, str] | None = None
         # From the C3 car-information service
         self.battery_capacity_kwh: float | None = None
         self.engine_type: str | None = None
