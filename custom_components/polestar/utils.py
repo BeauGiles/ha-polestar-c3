@@ -410,6 +410,18 @@ def in_use(availability: Any) -> bool | None:
     return driving(getattr(availability, "usage_mode", None))
 
 
+# Usage modes in which someone is using the car: the availability loop then checks every minute. Not INACTIVE: a
+# Polestar 2 and an XC40 report it while charging and for about 10 minutes after parking (28-29 Nov 2026 dumps).
+_AWAKE_MODES = frozenset({"convenience", "active", "driving", "engine_on", "engine_off"})
+
+
+def car_awake(availability: Any) -> bool:
+    """Is someone using the car (unlocked and in use, climate from the car, driving)? False when unknown."""
+    if availability is None:
+        return False
+    return enum_name(getattr(availability, "usage_mode", None)) in _AWAKE_MODES
+
+
 def level_problem(warning: Any) -> bool | None:
     """A fluid-level warning as a problem flag: off for "no warning", on for too low / critically low."""
     name = enum_name(warning)

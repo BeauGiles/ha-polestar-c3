@@ -59,7 +59,7 @@ from .const import (
     STREAM_MIN_RESUBSCRIBE_INTERVAL,
     STREAM_RETRY_DELAY,
 )
-from .utils import command_blocker, in_use, local_utc_offset_minutes, poll_is_active
+from .utils import car_awake, command_blocker, in_use, local_utc_offset_minutes, poll_is_active
 
 if TYPE_CHECKING:
     from collections.abc import Awaitable, Callable
@@ -92,6 +92,14 @@ _INVALID_ARGUMENT_UNSUPPORTED_AFTER = 3
 _STREAM_STALE_POLL_INTERVALS = 3
 # Availability (usage mode) has no stream: refresh it this often between the full polls.
 _AVAILABILITY_REFRESH_SECONDS = 60.0
+# The Target SoC and amp limit are changed in the app with no push to us; re-read this often (and right after a
+# change from Home Assistant).
+_CHARGE_LIMITS_REFRESH_SECONDS = 300.0
+# After a stream shows the car being used (unlocked, door, climate, moved), check usage mode every minute for at
+# least this long, even before the car reports a usage mode that counts as in use.
+_AWAKE_AFTER_ACTIVITY_SECONDS = 300.0
+# Streams whose change suggests someone is about to use the car. Not battery: it changes every minute while charging.
+_WAKE_STREAMS = frozenset({"exterior", "climate", "odometer", "location"})
 _COMMAND_INVOCATION_SUCCESS = {
     InvocationStatus.SENT,
     InvocationStatus.DELIVERED,
@@ -288,6 +296,9 @@ class PolestarCoordinator(DataUpdateCoordinator[PolestarVehicleData]):
         self._installed_version_cache: str | None = getattr(vehicle, "installed_software_version", None) or None
         self._stream_tasks: dict[str, asyncio.Task[None]] = {}
         self._availability_task: asyncio.Task[None] | None = None
+        # Set by a stream showing activity; the availability loop waits on it while the car is parked.
+        self._wake = asyncio.Event()
+        self._awake_until = 0.0
         self._unsupported_streams: set[str] = set()
         self._unsupported_commands: set[str] = set()
         self._unsupported_fetches: set[str] = set()
@@ -678,7 +689,7 @@ class PolestarCoordinator(DataUpdateCoordinator[PolestarVehicleData]):
         self.update_interval = wanted
         return True
 
-    def _async_apply_values(self, values: dict[str, Any], generation: int) -> None:
+    def _async_apply_values(self, values: dict[str, Any], generation: int) -> bool:
         """Merge fetched/streamed values into the snapshot and push, generation permitting.
 
         An attribute is only overwritten by a fetch newer than the one that
@@ -689,6 +700,8 @@ class PolestarCoordinator(DataUpdateCoordinator[PolestarVehicleData]):
         """
         if self._apply_values(values, generation):
             self.async_update_listeners()
+            return True
+        return False
 
     def _apply_values(self, values: dict[str, Any], generation: int) -> bool:
         """Merge values into the snapshot; return whether anything changed.
@@ -775,21 +788,53 @@ class PolestarCoordinator(DataUpdateCoordinator[PolestarVehicleData]):
     async def _async_availability_loop(
         self,
         interval: float = _AVAILABILITY_REFRESH_SECONDS,
+        limits_every: float = _CHARGE_LIMITS_REFRESH_SECONDS,
     ) -> None:
-        """Refresh availability (and so usage mode) and the charge limits once a minute, without touching the poll timer.
+        """Check usage mode every minute while the car is in use, and the charge limits every 5 minutes.
 
-        Usage mode has no stream, so on the 10 minute poll a whole trip can pass unseen. The Target SoC and amp limit
-        are changed in the Polestar app with no push to us, so they are re-read here too (a car that lacks them is
-        skipped).
+        Usage mode has no stream, so on the 10 minute poll a whole trip can pass unseen. Until 30 Nov 2026 this read
+        availability, Target SoC and amp limit every minute around the clock (about 4,300 calls a day). Now, while
+        the car is parked, the loop waits: a stream showing activity (unlocked, a door, the climate, the car moving)
+        wakes it, and the normal poll still reads availability. The Target SoC and amp limit are changed in the app
+        with no push to us, so they are re-read every ``limits_every`` seconds (a car that lacks them is skipped).
         """
+        limits_due = 0.0
         while True:
+            now = time.monotonic()
+            attrs = ["availability"] if self._availability_watch_wanted(now) else []
+            if now >= limits_due:
+                attrs += ["target_soc", "amp_limit"]
+                limits_due = now + limits_every
+            if attrs:
+                try:
+                    await self.async_request_attrs_refresh(*attrs)
+                except asyncio.CancelledError:
+                    raise
+                except Exception as err:  # noqa: BLE001
+                    _LOGGER.debug("Background refresh failed for %s: %s", self.vehicle.vin, err)
+            now = time.monotonic()
+            if self._availability_watch_wanted(now):
+                await asyncio.sleep(interval)
+                continue
+            # Parked: sleep until a stream shows activity, or the charge limits are due.
+            self._wake.clear()
             try:
-                await self.async_request_attrs_refresh("availability", "target_soc", "amp_limit")
-            except asyncio.CancelledError:
-                raise
-            except Exception as err:  # noqa: BLE001
-                _LOGGER.debug("Background refresh failed for %s: %s", self.vehicle.vin, err)
-            await asyncio.sleep(interval)
+                await asyncio.wait_for(self._wake.wait(), timeout=max(1.0, limits_due - now))
+            except TimeoutError:
+                pass
+
+    def _availability_watch_wanted(self, now: float) -> bool:
+        """Watch usage mode every minute: someone is using the car, or a stream just showed activity."""
+        if now < self._awake_until:
+            return True
+        return car_awake(self.data.availability if self.data else None)
+
+    def _note_activity(self, attr: str) -> None:
+        """A stream changed in a way that suggests the car is being used: start watching usage mode."""
+        if attr not in _WAKE_STREAMS:
+            return
+        self._awake_until = time.monotonic() + _AWAKE_AFTER_ACTIVITY_SECONDS
+        self._wake.set()
 
     def _stream_running(self, attr: str) -> bool:
         task = self._stream_tasks.get(attr)
@@ -867,7 +912,8 @@ class PolestarCoordinator(DataUpdateCoordinator[PolestarVehicleData]):
                     current = self.data or PolestarVehicleData()
                     merged_value = self._merge_partial_update(attr, getattr(current, attr), value)
                     self._streamed_attrs.add(attr)
-                    self._async_apply_values({attr: merged_value}, self.next_fetch_generation())
+                    if self._async_apply_values({attr: merged_value}, self.next_fetch_generation()):
+                        self._note_activity(attr)
                 if received:
                     # Server closed a subscription after delivering data (normal
                     # GOAWAY behaviour) — resubscribe, but never sooner than the
