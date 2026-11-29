@@ -6,6 +6,11 @@ Dates are 2026.
 
 ## Unreleased
 
+### Changed
+
+- "At a charge location" is no longer asked on every poll when the car has no saved charge locations (it can't be at one). The Polestar 2 has none, so this saves about 144 calls a day. Volvo C3 already did this. The Refresh button still asks.
+- The charge now override state is read on every poll only while a charger is connected, and hourly otherwise (it only matters when a charge timer can be overridden).
+
 ## 0.6.6 (29 November)
 
 ### Changed
