@@ -6,6 +6,8 @@ Dates are 2026.
 
 ## Unreleased
 
+## 0.6.4 (29 November)
+
 ### Fixed
 
 - Charging and climate settings carried the time zone of the operating system Home Assistant runs on, not Home Assistant's own. They match on Home Assistant OS, but a Docker install without `TZ` runs in UTC, which would put parking climate timers and charge times hours out. They now use Home Assistant's time zone, as the charging schedule already did.
