@@ -77,7 +77,7 @@ BUTTONS: tuple[PolestarButtonDescription, ...] = (
         key="wakeup",
         translation_key="wakeup",
         icon="mdi:refresh",
-        press_fn=lambda button: button.coordinator.async_request_refresh(),
+        press_fn=lambda button: button.coordinator.async_full_refresh(),
     ),
     PolestarButtonDescription(
         key="open_windows",

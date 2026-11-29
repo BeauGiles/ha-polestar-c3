@@ -118,7 +118,7 @@ Reports of what works and what doesn't on your model are welcome. Please [open a
 | More than one car (one entry per car) | ✅ | ✅ |
 
 13. Offline, privacy mode, in use, busy or timed out.
-14. Polls faster while charging, driving or running the climate.
+14. Polls faster while driving or running the climate, and while charging if the battery isn't streaming.
 
 > [!CAUTION]
 > These commands act on a real car. You are responsible for how you use them and for any automations you build on them.
@@ -194,10 +194,12 @@ Enter your Polestar ID email and password. The integration finds the cars on you
 Open **Settings → Devices & Services → Polestar C3 → Configure**.
 
 - **Polling interval** (default 10 minutes): how often data that is not streamed is fetched, such as charging settings, odometer, charge locations and weather.
-- **Active polling interval:** a shorter interval used while the car is charging, being driven or running climate, and for a few minutes after a trip.
+- **Active polling interval:** a shorter interval used while the car is being driven or running climate, for a few minutes after a trip, and while charging if the live battery stream isn't working (when it is, the stream already pushes the charge level).
 - **Registration plate** (optional): shown on the device.
 
-Battery, location, doors and locks are streamed in real time, so polling mainly covers the rest.
+Battery, location, doors and locks are streamed in real time, so polling mainly covers the rest. A streamed value is only polled when its stream has stopped, or every 30 minutes as a safety net. Data that changes slowly is read less often than the poll: weather, health and the trip dashboard every 15 minutes (weather every 5 and the others every poll while the car is in use), charge and climate timer settings every 5 minutes, charge locations every 15 minutes, software updates and connectivity hourly, and the car record (capabilities) daily. The **Refresh** button reads all of it at once, re-checks features the car didn't support, and re-reads the car record.
+
+A car that reports it is unreachable (power saving or no internet) for an hour is polled at three times the idle interval (at most every 30 minutes). If Polestar answers "too many requests", polling pauses for 5 minutes, doubling each time it happens again, up to an hour. Diagnostics show how long ago each value was polled and how often that happened.
 
 ## Services
 

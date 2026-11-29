@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import html
 import re
+import time
 from datetime import UTC, datetime, time as dt_time
 from enum import IntEnum
 from typing import Any
@@ -422,6 +423,46 @@ def car_awake(availability: Any) -> bool:
     return enum_name(getattr(availability, "usage_mode", None)) in _AWAKE_MODES
 
 
+def unreachable(availability: Any) -> bool:
+    """The car says it cannot be reached (power saving, no internet, service mode), not just that it is in use."""
+    if availability is None or enum_name(getattr(availability, "availability_status", None)) != "unavailable":
+        return False
+    return _reason_key(availability) != "CAR_IN_USE"
+
+
+# "Too many requests" (gRPC RESOURCE_EXHAUSTED): pause polling for this long, doubling each time it happens again.
+RATE_LIMIT_START_SECONDS = 300.0
+RATE_LIMIT_MAX_SECONDS = 3600.0
+
+
+class RateLimit:
+    """Tracks a "too many requests" pause. Clock injectable for tests (same as Volvo C3's)."""
+
+    def __init__(self, clock: Any = None) -> None:
+        self._clock = clock or time.monotonic
+        self.until = 0.0
+        self._next = RATE_LIMIT_START_SECONDS
+        self.hits = 0
+
+    def hit(self) -> float:
+        """The backend said slow down. Returns the pause in seconds."""
+        now = self._clock()
+        if now < self.until:
+            return self.until - now  # the same burst of replies does not double it again
+        pause = self._next
+        self.until = now + pause
+        self._next = min(self._next * 2, RATE_LIMIT_MAX_SECONDS)
+        self.hits += 1
+        return pause
+
+    def remaining(self) -> float:
+        return max(0.0, self.until - self._clock())
+
+    def success(self) -> None:
+        if self._clock() >= self.until:
+            self._next = RATE_LIMIT_START_SECONDS
+
+
 def level_problem(warning: Any) -> bool | None:
     """A fluid-level warning as a problem flag: off for "no warning", on for too low / critically low."""
     name = enum_name(warning)
@@ -462,10 +503,14 @@ def light_attributes(health: Any) -> dict[str, str]:
     return out
 
 
-def poll_is_active(data: Any) -> bool:
-    """Is something happening that deserves the faster poll: charging, driving, or the climate running?"""
+def poll_is_active(data: Any, *, charging_counts: bool = True) -> bool:
+    """Is something happening that deserves the faster poll: charging, driving, or the climate running?
+
+    ``charging_counts=False`` when a working battery stream already pushes the charge level, so charging alone
+    doesn't need the faster poll.
+    """
     battery = getattr(data, "battery", None)
-    if battery is not None and getattr(battery, "is_charging", False):
+    if charging_counts and battery is not None and getattr(battery, "is_charging", False):
         return True
     climate = getattr(data, "climate", None)
     if climate is not None and getattr(climate, "is_active", False):

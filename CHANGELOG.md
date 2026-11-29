@@ -9,6 +9,17 @@ Dates are 2026.
 ### Changed
 
 - The background check of usage mode (driving or parked) now runs every minute only while the car is in use. While it is parked it waits until a live update shows activity (unlocked, a door opened, the climate started, the car moved), and the normal poll still reads usage mode. Charging updates don't count, and neither does Inactive, which both cars report while charging. The Target SoC and amp limit are re-read every 5 minutes instead of every minute (and still straight after a change from Home Assistant). Before, all three were read every minute around the clock, about 4,300 calls a day.
+- Values that a working live stream delivers (battery, location, parked location, doors and locks, climate, air purification, odometer) are no longer re-read by every poll; they are polled only when their stream has stopped, or every 30 minutes as a safety net.
+- Charging no longer forces the active poll interval when the live battery stream is working: the stream already pushes the charge level. Before, a car on the charger had a full poll every 2 minutes all night.
+- Slow-changing data is read less often than the poll: weather, health and the trip dashboard every 15 minutes (weather every 5 minutes, and the others every poll, while the car is in use, the climate runs or a trip just ended), charge timer and climate timer settings every 5 minutes, charge locations every 15 minutes, software update, OTA schedule and connectivity hourly. Same schedule as Volvo C3.
+- The car record (capabilities, limits, software install time) is re-read once a day instead of every 6 hours, and still straight after a software install completes.
+- The Refresh button now reads everything, re-checks features the car said it didn't support, and re-reads the car record.
+- A car that reports it is unreachable (power saving or no internet) for an hour is polled at three times the idle interval, at most every 30 minutes.
+
+### Added
+
+- When Polestar answers "too many requests" (gRPC RESOURCE_EXHAUSTED), polling pauses for 5 minutes, then 10, 20 and up to an hour if it happens again; entities keep their last values meanwhile.
+- Diagnostics show how long ago each value was read by a poll, and how often "too many requests" happened.
 
 ## 0.6.5 (29 November)
 
