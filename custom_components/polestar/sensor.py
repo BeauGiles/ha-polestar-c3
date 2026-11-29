@@ -44,7 +44,6 @@ from polestar_api.models.battery import (
     ChargerConnectionStatus,
     ColdBatteryStatus,
     ChargerPowerStatus,
-    ChargingStatus,
     ChargingType,
 )
 from polestar_api.models.climate import (
@@ -59,7 +58,9 @@ from .coordinator import PolestarVehicleData
 from .entity import PolestarEntity, async_filter_supported_entities, async_remove_registered_entities
 from . import geocode
 from .utils import (
+    CHARGING_STATUS_OPTIONS,
     air_purification_attributes,
+    charging_status,
     connection_attributes,
     connection_text,
     service_plan_attributes,
@@ -279,8 +280,8 @@ SENSORS: tuple[PolestarSensorDescription, ...] = (
         icon="mdi:power-plug-battery",
         translation_key="charging_status",
         device_class=SensorDeviceClass.ENUM,
-        options=enum_options(ChargingStatus),
-        value_fn=lambda d: enum_name(d.battery.charging_status) if d.battery else None,
+        options=list(CHARGING_STATUS_OPTIONS),
+        value_fn=lambda d: charging_status(d.battery),
     ),
     PolestarSensorDescription(
         key="charger_connection",
