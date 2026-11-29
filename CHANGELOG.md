@@ -6,6 +6,8 @@ Dates are 2026.
 
 ## Unreleased
 
+## 0.6.5 (29 November)
+
 ### Added
 
 - Outdoor temperature has the weather condition at the car as two attributes: `condition_code` (the number the weather service sends) and `condition` (Cloudy, Partly cloudy, Sunny, Rainy or Snowy). Names from the Volvo app; the Polestar 2 sent 3 and 4.
