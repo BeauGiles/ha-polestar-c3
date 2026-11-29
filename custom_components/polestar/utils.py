@@ -733,6 +733,34 @@ def service_plan_attributes(plan: dict[str, Any] | None) -> dict[str, Any]:
     return out
 
 
+# Names some Lovelace car cards look for, pointing at the clear-background pictures.
+CAR_IMAGE_ALIASES = {
+    "exterior_side_left": "exterior_side_transparent",  # the side picture shows the car's left side
+    "exterior_back": "exterior_rear_transparent",
+}
+# The entity picture: the first of these the car has.
+CAR_IMAGE_PICTURE_PREFERENCE = ("exterior_side_transparent", "exterior_side", "exterior_front_three_quarters")
+
+
+def car_image_attributes(images: dict[str, str] | None) -> dict[str, str]:
+    """Each picture as an attribute, plus the card aliases for the ones the car has."""
+    if not images:
+        return {}
+    out = dict(images)
+    for alias, name in CAR_IMAGE_ALIASES.items():
+        if name in images and alias not in out:
+            out[alias] = images[name]
+    return out
+
+
+def car_image_picture(images: dict[str, str] | None) -> str | None:
+    """The picture shown for the Car images sensor."""
+    for name in CAR_IMAGE_PICTURE_PREFERENCE:
+        if images and images.get(name):
+            return images[name]
+    return next(iter(images.values()), None) if images else None
+
+
 def release_notes(text: str | None) -> str | None:
     """The app's release notes as plain Markdown.
 

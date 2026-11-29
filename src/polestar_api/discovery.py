@@ -59,6 +59,13 @@ APP_BACKEND_SERVICE_PLAN_QUERY = (
     "query PolestarServicePlansForVin($vin: String!) { servicePlan { getServicePlan(vin: $vin) { "
     "name mileageUnit status productStatus products { name startDate endDate mileage } } } }"
 )
+# Studio pictures of the car in its own paint, wheels and interior, as the Polestar app's home screen shows them.
+# Takes the car's pno34 (as returned, trailing spaces kept), model year (a string) and structure week.
+APP_BACKEND_CAR_VISUALISATIONS_QUERY = (
+    "query CarVisualisations($carVisualisationInput: CarVisualisationInput!) { assets { "
+    "car(input: $carVisualisationInput) { exterior { alt angle url } exteriorTransparent { alt angle url } "
+    "interior { alt angle url } rims { alt angle url } } } }"
+)
 APP_BACKEND_ORDERS_QUERY = (
     "query GetOrdersV2 { poms { getOrders { data { car { edition engine exterior interior model "
     "modelYear vin wheels } orderV2 { configuration { specifications { label value } "
@@ -425,3 +432,60 @@ async def get_service_plan(access_token: str, vin: str) -> dict[str, Any] | None
         "products": products,
         "other_plans": [_string_or_none(p.get("name")) for p in plans[1:]],
     }
+
+
+# Exterior angles, from the pictures' alt texts (a Polestar 2, Nov 2026).
+_EXTERIOR_VIEWS = {0: "side", 1: "front_three_quarters", 2: "front", 3: "rear_three_quarters", 4: "rear", 5: "top"}
+
+
+def _picture_urls(items: object) -> list[tuple[int | None, str]]:
+    """``[(angle, url)]`` for one group of pictures, in angle order, skipping any without a link."""
+    out = []
+    for item in items if isinstance(items, list) else []:
+        if not isinstance(item, dict):
+            continue
+        url = _string_or_none(item.get("url"))
+        if not url or not url.startswith("https://"):
+            continue
+        angle = item.get("angle")
+        out.append((angle if isinstance(angle, int) and not isinstance(angle, bool) else None, url))
+    return sorted(out, key=lambda pair: (pair[0] is None, pair[0] or 0))
+
+
+def car_image_names(car: dict) -> dict[str, str]:
+    """Name each picture: ``exterior_side``, ``exterior_rear_transparent``, ``interior_1``, ``rims``.
+
+    Exterior views are named by angle (an unknown angle keeps its number); interior and rim pictures
+    are numbered in angle order, from 1.
+    """
+    images: dict[str, str] = {}
+    for group, suffix in (("exterior", ""), ("exteriorTransparent", "_transparent")):
+        for angle, url in _picture_urls(car.get(group)):
+            view = _EXTERIOR_VIEWS.get(angle, f"angle_{angle}" if angle is not None else None)
+            if view and f"exterior_{view}{suffix}" not in images:
+                images[f"exterior_{view}{suffix}"] = url
+    for group, name in (("interior", "interior"), ("rims", "rims")):
+        urls = [url for _, url in _picture_urls(car.get(group))]
+        if len(urls) == 1 and name == "rims":
+            images[name] = urls[0]
+        else:
+            images.update({f"{name}_{n}": url for n, url in enumerate(urls, 1)})
+    return images
+
+
+async def get_car_images(
+    access_token: str, pno34: str | None, model_year: int | str | None, structure_week: str | None
+) -> dict[str, str] | None:
+    """The car's studio pictures by name (see ``car_image_names``), or ``None`` when there are none.
+
+    Needs the car's pno34, model year and structure week from the app backend; without them it asks nothing.
+    """
+    if not pno34 or not model_year or not structure_week:
+        return None
+    variables = {
+        "carVisualisationInput": {"pno34": pno34, "modelYear": str(model_year), "structureWeek": str(structure_week)}
+    }
+    data = await _app_backend_query(access_token, "CarVisualisations", APP_BACKEND_CAR_VISUALISATIONS_QUERY, variables)
+    car = (((data or {}).get("assets") or {}).get("car")) or {}
+    images = car_image_names(car) if isinstance(car, dict) else {}
+    return images or None
