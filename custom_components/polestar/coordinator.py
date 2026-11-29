@@ -51,6 +51,7 @@ from polestar_api.models.weather import WeatherReport
 
 from .const import (
     CONF_ACTIVE_INTERVAL,
+    CONF_LIVE_UPDATES,
     CONF_UPDATE_INTERVAL,
     DEFAULT_ACTIVE_INTERVAL,
     DEFAULT_UPDATE_INTERVAL,
@@ -332,6 +333,8 @@ class PolestarCoordinator(DataUpdateCoordinator[PolestarVehicleData]):
         self._active_interval = min(
             float(entry.options.get(CONF_ACTIVE_INTERVAL, DEFAULT_ACTIVE_INTERVAL)), self._idle_interval
         )
+        # Live updates off: no streams, polling only (the active and idle intervals still apply).
+        self._live_updates = bool(entry.options.get(CONF_LIVE_UPDATES, True))
         self._post_trip_until = 0.0
         self._was_driving = False
         self._car_record_read_at = time.monotonic()  # read at setup, before the coordinator exists
@@ -927,7 +930,7 @@ class PolestarCoordinator(DataUpdateCoordinator[PolestarVehicleData]):
         """Start background stream tasks for live battery/location/exterior/climate updates."""
         if self._stream_tasks:
             return
-        for attr, method_name in self._STREAMS.items():
+        for attr, method_name in (self._STREAMS.items() if getattr(self, "_live_updates", True) else ()):
             method = getattr(self.vehicle, method_name, None)
             if method is not None:
                 self._stream_tasks[attr] = asyncio.create_task(
@@ -1039,6 +1042,8 @@ class PolestarCoordinator(DataUpdateCoordinator[PolestarVehicleData]):
 
     async def _restart_dead_streams(self) -> None:
         """Restart streams that gave up or went silent, after a poll proves connectivity."""
+        if not getattr(self, "_live_updates", True):
+            return
         stale_after = (
             self._idle_interval * _STREAM_STALE_POLL_INTERVALS  # the idle interval, not the shortened one
             if getattr(self, "_idle_interval", None)

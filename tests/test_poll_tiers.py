@@ -211,3 +211,13 @@ def test_charge_now_is_read_every_poll_only_while_plugged_in(setup):
     assert "charge_now" in coordinator._attrs_due(plugged)
     clock.t += 3000
     assert "charge_now" in coordinator._attrs_due(unplugged)  # hourly
+
+
+def test_live_updates_off_starts_no_streams(setup):
+    module, coordinator, _ = setup
+    coordinator._live_updates = False
+    coordinator._stream_tasks = {}
+    coordinator._availability_task = SimpleNamespace(done=lambda: False)  # the availability loop is polling, not a stream
+    asyncio.run(coordinator.async_start_streams())
+    asyncio.run(coordinator._restart_dead_streams())
+    assert coordinator._stream_tasks == {}
