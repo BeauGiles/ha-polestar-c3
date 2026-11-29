@@ -6,6 +6,8 @@ Dates are 2026.
 
 ## Unreleased
 
+## 0.6.10 (29 November)
+
 ### Added
 
 - **Settings check interval** option (minutes, default 30, between 5 and 60): how often the charge and timer settings are read while the car is parked and unplugged. Still every 5 minutes while in use or plugged in. Matches Volvo C3.
