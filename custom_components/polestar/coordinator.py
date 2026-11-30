@@ -62,6 +62,7 @@ from .const import (
     STREAM_MIN_RESUBSCRIBE_INTERVAL,
     STREAM_LOOKOUT_RESUBSCRIBE_SECONDS,
     STREAM_PARKED_RESUBSCRIBE_SECONDS,
+    STREAM_QUIET_PARKED_RESUBSCRIBE_SECONDS,
     STREAM_RETRY_DELAY,
 )
 from .utils import (
@@ -121,6 +122,11 @@ _LOOKOUT_STREAMS = frozenset({"exterior"})
 # reading is the current state. The 30 minute poll safety net still covers a long drive.
 _DRIVING_PAUSED_STREAMS = frozenset({"odometer", "climate", "precleaning"})
 _DRIVING_RECHECK_SECONDS = 15.0  # a timer, not a request
+# While charging (and nothing else is happening) only these streams resubscribe at once: the others don't change
+# during a charge, and resubscribing all of them every 2 minutes was most of the requests on a charging night.
+_CHARGING_STREAMS = frozenset({"battery", "charging_error"})
+# Streams that wait STREAM_QUIET_PARKED_RESUBSCRIBE_SECONDS while parked, not STREAM_PARKED_RESUBSCRIBE_SECONDS.
+_QUIET_PARKED_STREAMS = frozenset({"odometer", "location"})
 _COMMAND_INVOCATION_SUCCESS = {
     InvocationStatus.SENT,
     InvocationStatus.DELIVERED,
@@ -1062,16 +1068,19 @@ class PolestarCoordinator(DataUpdateCoordinator[PolestarVehicleData]):
         if wake is not None:
             wake.set()
 
-    def _streams_lively(self) -> bool:
-        """Resubscribe closed streams at once: charging, climate or driving, the car in use or just active,
-        a trip just ended, or a command in the last STREAM_PARKED_RESUBSCRIBE_SECONDS."""
+    def _streams_lively(self, attr: str = "") -> bool:
+        """Resubscribe closed streams at once: climate or driving, the car in use or just active, a trip just
+        ended, or a command in the last STREAM_PARKED_RESUBSCRIBE_SECONDS. Charging alone only for the battery and
+        charging error streams (_CHARGING_STREAMS)."""
         now = time.monotonic()
         if now - getattr(self, "_last_command_at", 0.0) < STREAM_PARKED_RESUBSCRIBE_SECONDS:
             return True
         if now < getattr(self, "_awake_until", 0.0) or now < getattr(self, "_post_trip_until", 0.0):
             return True
         data = self.data
-        return data is None or poll_is_active(data) or car_awake(data.availability)
+        if data is None or poll_is_active(data, charging_counts=False) or car_awake(data.availability):
+            return True
+        return (not attr or attr in _CHARGING_STREAMS) and poll_is_active(data)
 
     def _driving(self) -> bool:
         return bool(in_use(getattr(self.data, "availability", None)))
@@ -1138,8 +1147,9 @@ class PolestarCoordinator(DataUpdateCoordinator[PolestarVehicleData]):
 
     async def _resubscribe_pause(self, wait: float, attr: str = "") -> None:
         """Wait before resubscribing a stream the server closed: ``wait`` while something is happening; while
-        parked, the lookout (doors and locks) after STREAM_LOOKOUT_RESUBSCRIBE_SECONDS and the rest up to
-        STREAM_PARKED_RESUBSCRIBE_SECONDS (cut short as soon as something happens)."""
+        parked, the lookout (doors and locks) after STREAM_LOOKOUT_RESUBSCRIBE_SECONDS, the odometer and location up
+        to STREAM_QUIET_PARKED_RESUBSCRIBE_SECONDS and the rest up to STREAM_PARKED_RESUBSCRIBE_SECONDS (cut short as
+        soon as something happens). Charging counts as parked for all but _CHARGING_STREAMS."""
         wake = self.__dict__.get("_stream_wake")
         if wake is None:
             wake = self._stream_wake = asyncio.Event()
@@ -1147,7 +1157,7 @@ class PolestarCoordinator(DataUpdateCoordinator[PolestarVehicleData]):
             await self._wait_until_trip_ends()
             return
         wake.clear()
-        if self._streams_lively():
+        if self._streams_lively(attr):
             if wait > 0:
                 await asyncio.sleep(wait)
             return
@@ -1155,7 +1165,8 @@ class PolestarCoordinator(DataUpdateCoordinator[PolestarVehicleData]):
             await asyncio.sleep(max(wait, STREAM_LOOKOUT_RESUBSCRIBE_SECONDS))
             return
         try:
-            await asyncio.wait_for(wake.wait(), timeout=max(wait, STREAM_PARKED_RESUBSCRIBE_SECONDS))
+            parked = STREAM_QUIET_PARKED_RESUBSCRIBE_SECONDS if attr in _QUIET_PARKED_STREAMS else STREAM_PARKED_RESUBSCRIBE_SECONDS
+            await asyncio.wait_for(wake.wait(), timeout=max(wait, parked))
         except TimeoutError:
             pass
 
