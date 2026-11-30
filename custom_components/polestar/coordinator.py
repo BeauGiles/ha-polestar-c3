@@ -7,7 +7,7 @@ import logging
 import time
 from collections.abc import Awaitable, Callable, Iterable
 from dataclasses import MISSING, dataclass, field, fields, replace
-from datetime import time as dt_time, timedelta
+from datetime import datetime, time as dt_time, timedelta, timezone
 from typing import TYPE_CHECKING, Any
 
 from grpclib.const import Status as GrpcStatus
@@ -201,6 +201,36 @@ class ClimateCommandPreferences:
     steering_wheel: HeatingIntensity = HeatingIntensity.UNSPECIFIED
 
 
+@dataclass(frozen=True)
+class LastCommand:
+    """A command sent from Home Assistant: its name, the car's answer and when.
+
+    ``result`` is success (the car carried it out), delivered (the car got it), sent (the backend sent it on) or
+    failed; ``message`` says why a command failed.
+    """
+
+    command: str
+    result: str
+    message: str
+    at: datetime
+
+
+LAST_COMMAND_RESULTS = ("success", "delivered", "sent", "failed")
+_INVOCATION_RESULTS = {
+    InvocationStatus.SUCCESS: "success",
+    InvocationStatus.DELIVERED: "delivered",
+    InvocationStatus.SENT: "sent",
+}
+
+
+def _command_name(error_message: str) -> str:
+    """"Unlock command failed" -> "Unlock"."""
+    for suffix in (" command failed", " failed"):
+        if error_message.endswith(suffix):
+            return error_message[: -len(suffix)]
+    return error_message
+
+
 @dataclass
 class PolestarVehicleData:
     """Snapshot of all polled vehicle data."""
@@ -229,6 +259,8 @@ class PolestarVehicleData:
     charge_now: ChargeNowState | None = None
     # The last charging or climate timer error the car reported (live stream only; None until one happens).
     charging_error: ChronosErrors | None = None
+    # The last command sent from Home Assistant and how the car answered (set here, never fetched).
+    last_command: LastCommand | None = None
 
 
 _FETCH_ATTRS: tuple[tuple[str, str], ...] = (
@@ -529,18 +561,40 @@ class PolestarCoordinator(DataUpdateCoordinator[PolestarVehicleData]):
                 self.data, lambda moment: dt_util.as_local(moment).strftime("%H:%M")
             )
             if blocker:
+                self._record_command(error_message, "failed", blocker)
                 raise HomeAssistantError(blocker)
         try:
             response = await asyncio.wait_for(command(), timeout=timeout)
         except TimeoutError:
-            raise HomeAssistantError(f"{error_message} (timed out after {timeout}s)")
+            message = f"{error_message} (timed out after {timeout}s)"
+            self._record_command(error_message, "failed", message)
+            raise HomeAssistantError(message)
         except GRPCError as err:
             if capability and err.status in (GrpcStatus.UNIMPLEMENTED, GrpcStatus.FAILED_PRECONDITION):
                 self._unsupported_commands.add(capability)
-            raise HomeAssistantError(self._command_error_message(err, error_message))
-        if not self._command_succeeded(response):
-            raise HomeAssistantError(self._command_error_message(response, error_message))
+            message = self._command_error_message(err, error_message)
+            self._record_command(error_message, "failed", message)
+            raise HomeAssistantError(message)
+        self._check_command(response, error_message)
         return response
+
+    def _check_command(self, response: Any, error_message: str) -> None:
+        """Record the car's answer as the last command; raise when it failed."""
+        if not self._command_succeeded(response):
+            message = self._command_error_message(response, error_message)
+            self._record_command(error_message, "failed", message)
+            raise HomeAssistantError(message)
+        invocation = getattr(response, "response", None)
+        result = _INVOCATION_RESULTS.get(invocation.status, "success") if invocation is not None else "success"
+        self._record_command(error_message, result)
+
+    def _record_command(self, error_message: str, result: str, message: str = "") -> None:
+        """Set the Last command sensor. Never raises: the command itself already went through (or failed)."""
+        value = LastCommand(_command_name(error_message), result, message, datetime.now(timezone.utc))
+        try:
+            self._async_apply_values({"last_command": value}, self.next_fetch_generation())
+        except Exception as err:  # noqa: BLE001
+            _LOGGER.debug("Couldn't record the last command: %s", err)
 
     def is_fetch_supported(self, attr: str) -> bool:
         """Return whether the car supports the data behind a coordinator attribute."""
@@ -1402,8 +1456,7 @@ class PolestarCoordinator(DataUpdateCoordinator[PolestarVehicleData]):
             "steering_wheel": prefs.steering_wheel if steering_wheel is None else steering_wheel,
         }
         response = await self.vehicle.start_climate(**values)
-        if not self._command_succeeded(response):
-            raise HomeAssistantError(self._command_error_message(response, "Start climate command failed"))
+        self._check_command(response, "Start climate command failed")
         self._climate_started_at = time.monotonic()
         self._early_stop_at = None  # a new start overrides an earlier stop
         self._last_started_values = values
@@ -1464,8 +1517,7 @@ class PolestarCoordinator(DataUpdateCoordinator[PolestarVehicleData]):
         """
         early = self._climate_start_not_begun()
         response = await self.vehicle.stop_climate()
-        if not self._command_succeeded(response):
-            raise HomeAssistantError(self._command_error_message(response, "Stop climate command failed"))
+        self._check_command(response, "Stop climate command failed")
         self._climate_started_at = None
         self._early_stop_at = time.monotonic() if early else None
         self._schedule_background_refresh("climate")
@@ -1697,8 +1749,7 @@ class PolestarCoordinator(DataUpdateCoordinator[PolestarVehicleData]):
             activated=current_timer.activated if activated is None else activated,
         )
         response = await self.vehicle.set_charge_timer(timer)
-        if not self._command_succeeded(response):
-            raise HomeAssistantError(self._command_error_message(response, "Set charge timer command failed"))
+        self._check_command(response, "Set charge timer command failed")
         self._schedule_background_refresh("charge_timer")
         return response
 

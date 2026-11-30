@@ -54,7 +54,7 @@ from polestar_api.models.climatization import HeatingIntensity
 from polestar_api.models.ota import SoftwareState
 
 from .const import CONF_REGISTRATION_PLATE, DOMAIN
-from .coordinator import PolestarVehicleData
+from .coordinator import LAST_COMMAND_RESULTS, PolestarVehicleData
 from .entity import PolestarEntity, async_filter_supported_entities, async_remove_registered_entities
 from . import geocode
 from .utils import (
@@ -528,6 +528,25 @@ SENSORS: tuple[PolestarSensorDescription, ...] = (
             else None
         ),
         attrs_fn=lambda d: _charging_error_attributes(d.charging_error),
+    ),
+    PolestarSensorDescription(
+        key="last_command",
+        translation_key="last_command",
+        icon="mdi:remote",
+        entity_category=EntityCategory.DIAGNOSTIC,
+        device_class=SensorDeviceClass.ENUM,
+        options=list(LAST_COMMAND_RESULTS),
+        # Set by commands sent from Home Assistant (not the Polestar app); unknown until the first one.
+        value_fn=lambda d: d.last_command.result if d.last_command else None,
+        attrs_fn=lambda d: (
+            {
+                "command": d.last_command.command,
+                "message": d.last_command.message or None,
+                "at": d.last_command.at.isoformat(),
+            }
+            if d.last_command
+            else {}
+        ),
     ),
     PolestarSensorDescription(
         key="air_purification_last_cycle",
