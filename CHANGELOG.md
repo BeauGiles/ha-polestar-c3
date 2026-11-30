@@ -6,6 +6,13 @@ Dates are 2026.
 
 ## Unreleased
 
+### Changed
+
+- Fewer stream reconnects, so fewer requests:
+  - While charging, only the battery and charging error streams now reconnect at once when the backend closes them (about every 2 minutes). The doors and locks, climate, air purification, odometer and location streams don't change during a charge, so they now wait 5 minutes like when parked. On a charging night that is roughly 70 fewer requests an hour.
+  - While parked, the odometer and location streams wait 15 minutes between connections, not 5. In 15½ hours of diagnostics (29–30 Nov) each sent only 2 updates, both at the end of a trip. That is about 250 fewer requests a day.
+  - Anything happening (a door or lock, the climate, a command, driving) still reconnects every stream at once, as before.
+
 ## 0.6.11b3 (30 November)
 
 ### Fixed
