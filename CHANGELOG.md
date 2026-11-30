@@ -6,6 +6,10 @@ Dates are 2026.
 
 ## Unreleased
 
+### Added
+
+- A Last command sensor (diagnostic) shows how the car answered the last command sent from Home Assistant: Done (the car carried it out), Delivered (the car got it), Sent (the backend passed it on) or Failed. Attributes give the command ("Unlock", "Start climate" and so on), the reason when it failed ("car offline", "timed out after 30s") and when it was sent. Commands from the Polestar app don't show here. Dashboard cards can use it to say "Done" once the car confirms, or why it refused.
+
 ## 0.6.11b3 (30 November)
 
 ### Fixed

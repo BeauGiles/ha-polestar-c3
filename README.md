@@ -40,6 +40,7 @@ Reports of what works and what doesn't on your model are welcome. Please [open a
 | Charge port², plugged in | ✅ | ✅ |
 | Charging schedule overridden³ | ✅ | ✅ |
 | Last charging error⁴ | ✅ | ✅ |
+| Last command (the car's answer to the last command sent from Home Assistant: done, delivered, sent or failed, with the reason) | ✅ | ➖ |
 | Saved charge locations, "at charge location" | ✅ | 🧪 ◐ |
 | Location, with address | ✅ | ✅ |
 | Parked location | ✅ | ➖ |
@@ -128,7 +129,7 @@ Reports of what works and what doesn't on your model are welcome. Please [open a
 
 | Platform | Examples |
 | --- | --- |
-| Sensor | State of charge, range, charging status, charger connection, Cold battery, climate status, odometer, service sensors, tyre pressures, software version, Connection, Vehicle info, Service plan (only when Polestar has one for the car), Car images, Last charging error, Air purification last cycle |
+| Sensor | State of charge, range, charging status, charger connection, Cold battery, climate status, odometer, service sensors, tyre pressures, software version, Connection, Vehicle info, Service plan (only when Polestar has one for the car), Car images, Last charging error, Last command, Air purification last cycle |
 | Binary sensor | Online, In use, Any door open, Climate active, Engine coolant low, Plugged in, Charging schedule overridden, Alarm triggered, Tyre warning, Service required, 12V battery, Brake fluid, Washer fluid, Light status, Battery thermal event, doors, windows, bonnet, boot, charge port (not on a Polestar 2) |
 | Device tracker | Location, Parked location |
 | Lock | Lock, Boot lock |
