@@ -32,7 +32,7 @@ from polestar_api.models.charging import (
     TimeZoneOffset,
     TargetSocResponse,
 )
-from polestar_api.models.climate import ClimatizationInfo
+from polestar_api.models.climate import ClimatizationInfo, ClimatizationRunningStatus
 from polestar_api.models.climatization import HeatingIntensity
 from polestar_api.models.common import Location, ResponseStatusCode
 from polestar_api.models.connectivity import ConnectivityInfo
@@ -138,6 +138,10 @@ _INVOCATION_REFRESH_ATTRS: dict[str, tuple[str, ...]] = {
 }
 # The climate status the car reports lags a start command by tens of seconds.
 _CLIMATE_START_LAG = 60.0
+# A stop sent while the car has not begun a just-sent start is accepted, but the car then starts anyway (seen
+# 30 Nov 2026: stop 7 s after start, the car went "start attempt" 3 s later and ran). Such a stop is sent once more
+# if the car reports the climate starting or running within this long of it.
+_EARLY_STOP_WATCH = 90.0
 
 # Vehicle attribute (False means the car says it lacks the feature) -> names entities depend on.
 _CAPABILITY_FETCHES: tuple[tuple[str, tuple[str, ...]], ...] = (
@@ -396,6 +400,7 @@ class PolestarCoordinator(DataUpdateCoordinator[PolestarVehicleData]):
         self._failing_fetches: set[str] = set()
         self._no_data_fetches: set[str] = set()
         self._climate_started_at: float | None = None
+        self._early_stop_at: float | None = None
         self._last_started_values: dict[str, Any] = {}
         self._stream_last_data: dict[str, float] = {}
         self._poll_count: int = 0
@@ -936,6 +941,8 @@ class PolestarCoordinator(DataUpdateCoordinator[PolestarVehicleData]):
         if "software" in changed:
             self._update_installed_version_cache(data.software)
         self.data = data
+        if "climate" in changed:
+            self._check_early_stop(data.climate)
         self.last_update_success = True
         if poll_is_active(data) or car_awake(data.availability):
             self._wake_streams()  # resubscribe parked streams now: something is happening
@@ -1387,6 +1394,7 @@ class PolestarCoordinator(DataUpdateCoordinator[PolestarVehicleData]):
         if not self._command_succeeded(response):
             raise HomeAssistantError(self._command_error_message(response, "Start climate command failed"))
         self._climate_started_at = time.monotonic()
+        self._early_stop_at = None  # a new start overrides an earlier stop
         self._last_started_values = values
         self._schedule_background_refresh("climate")
         return response
@@ -1438,13 +1446,58 @@ class PolestarCoordinator(DataUpdateCoordinator[PolestarVehicleData]):
         await self.async_start_climate(**values)
 
     async def async_stop_climate(self) -> Any:
-        """Stop climate and refresh state."""
+        """Stop climate and refresh state.
+
+        A stop that lands before the car has begun a start sent moments ago is remembered, and sent once more
+        when the car reports that climate starting (see ``_EARLY_STOP_WATCH``).
+        """
+        early = self._climate_start_not_begun()
         response = await self.vehicle.stop_climate()
         if not self._command_succeeded(response):
             raise HomeAssistantError(self._command_error_message(response, "Stop climate command failed"))
         self._climate_started_at = None
+        self._early_stop_at = time.monotonic() if early else None
         self._schedule_background_refresh("climate")
         return response
+
+    def _climate_start_not_begun(self) -> bool:
+        """A start was sent within the start lag and the car has not yet reported it starting or running."""
+        started = self._climate_started_at
+        if started is None or time.monotonic() - started >= _CLIMATE_START_LAG:
+            return False
+        climate = self.data.climate if self.data else None
+        return not _climate_starting_or_running(climate)
+
+    def _check_early_stop(self, climate: ClimatizationInfo | None) -> bool:
+        """After an early stop: if the car now reports the climate starting or running, send the stop again
+        (once). Returns whether it was re-sent."""
+        at = self.__dict__.get("_early_stop_at")
+        if at is None:
+            return False
+        if time.monotonic() - at > _EARLY_STOP_WATCH:
+            self._early_stop_at = None
+            return False
+        if not _climate_starting_or_running(climate):
+            return False
+        self._early_stop_at = None
+        _LOGGER.info(
+            "Polestar %s started climate after it was asked to stop; sending the stop again", self.vehicle.vin
+        )
+        self._schedule_resend_stop()
+        return True
+
+    def _schedule_resend_stop(self) -> None:
+        self.config_entry.async_create_background_task(
+            self.hass, self._async_resend_stop(), name=f"polestar-{self.vehicle.vin}-climate-stop-again"
+        )
+
+    async def _async_resend_stop(self) -> None:
+        try:
+            await self.async_stop_climate()
+        except Exception as err:  # noqa: BLE001
+            _LOGGER.warning("Polestar %s: sending the climate stop again failed: %s", self.vehicle.vin, err)
+        # The re-send itself is not early: don't watch for it again.
+        self._early_stop_at = None
 
     @property
     def target_soc_setting_type(self) -> ChargeTargetLevelSettingType | None:
@@ -1751,3 +1804,10 @@ class PolestarCoordinator(DataUpdateCoordinator[PolestarVehicleData]):
             SoftwareState.INSTALLATION_UNKNOWN,
         }:
             self._installed_version_cache = software.new_sw_version
+
+
+def _climate_starting_or_running(climate: ClimatizationInfo | None) -> bool:
+    """The car reports the climate starting ("start attempt") or running."""
+    if climate is None:
+        return False
+    return climate.is_active or getattr(climate, "running_status", None) == ClimatizationRunningStatus.START_ATTEMPT
