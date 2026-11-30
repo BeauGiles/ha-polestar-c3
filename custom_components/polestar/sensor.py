@@ -35,7 +35,7 @@ from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from homeassistant.helpers.entity import EntityCategory
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
-from homeassistant.helpers.event import async_track_time_interval
+from homeassistant.helpers.event import async_call_later, async_track_time_interval
 from homeassistant.helpers.typing import StateType
 from homeassistant.util import dt as dt_util
 
@@ -58,6 +58,8 @@ from .coordinator import PolestarVehicleData
 from .entity import PolestarEntity, async_filter_supported_entities, async_remove_registered_entities
 from . import geocode
 from .utils import (
+    CHARGING_BLIP_HOLD_SECONDS,
+    hold_charging,
     CHARGING_STATUS_OPTIONS,
     air_purification_attributes,
     charging_status,
@@ -673,7 +675,7 @@ async def async_setup_entry(
         async_remove_registered_entities(
             hass, "sensor", [f"{coordinator.vehicle.vin}_{key}" for key in REMOVED_SENSOR_KEYS]
         )
-        entities = [PolestarSensor(coordinator, desc) for desc in SENSORS]
+        entities = [_sensor_for(coordinator, desc) for desc in SENSORS]
         async_add_entities(async_filter_supported_entities(hass, coordinator, "sensor", entities))
         info_entities: list[SensorEntity] = [PolestarVinSensor(coordinator), PolestarVehicleInfoSensor(coordinator)]
         vehicle = coordinator.vehicle
@@ -718,6 +720,56 @@ class PolestarSensor(PolestarEntity, SensorEntity):
         if self.coordinator.data is not None and self.entity_description.attrs_fn is not None:
             attrs.update(self.entity_description.attrs_fn(self.coordinator.data))
         return attrs
+
+
+def _sensor_for(coordinator, description: PolestarSensorDescription) -> PolestarSensor:
+    if description.key == "charging_status":
+        return PolestarChargingStatusSensor(coordinator, description)
+    return PolestarSensor(coordinator, description)
+
+
+class PolestarChargingStatusSensor(PolestarSensor):
+    """Charging status that rides out the car's brief mid-charge "idle" reports (see CHARGING_BLIP_HOLD_SECONDS)."""
+
+    def __init__(self, coordinator, description: PolestarSensorDescription) -> None:
+        super().__init__(coordinator, description)
+        self._shown: StateType | None = None
+        self._cancel_hold: Callable[[], None] | None = None
+
+    def _latest(self) -> StateType | None:
+        return super().native_value
+
+    @property
+    def native_value(self) -> StateType | None:
+        return self._shown
+
+    async def async_added_to_hass(self) -> None:
+        await super().async_added_to_hass()
+        self._shown = self._latest()
+        self.async_on_remove(self._stop_hold)
+
+    def _stop_hold(self) -> None:
+        if self._cancel_hold is not None:
+            self._cancel_hold()
+            self._cancel_hold = None
+
+    @callback
+    def _handle_coordinator_update(self) -> None:
+        raw = self._latest()
+        battery = getattr(self.coordinator.data, "battery", None)
+        if hold_charging(self._shown, raw, battery):
+            if self._cancel_hold is None:
+                self._cancel_hold = async_call_later(self.hass, CHARGING_BLIP_HOLD_SECONDS, self._hold_over)
+            return
+        self._stop_hold()
+        self._shown = raw
+        super()._handle_coordinator_update()
+
+    @callback
+    def _hold_over(self, _now: Any) -> None:
+        self._cancel_hold = None
+        self._shown = self._latest()
+        self.async_write_ha_state()
 
 
 class PolestarVinSensor(PolestarEntity, SensorEntity):

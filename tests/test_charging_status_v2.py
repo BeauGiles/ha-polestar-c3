@@ -38,3 +38,18 @@ def test_options_keep_the_old_states_first_and_are_translated(utils):
     for path in ("strings.json", "translations/en.json"):
         states = json.loads((ROOT / path).read_text())["entity"]["sensor"]["charging_status"]["state"]
         assert set(states) == set(options), path
+
+
+def test_hold_charging_only_rides_out_idle_while_plugged_in(utils):
+    from polestar_api.models.battery import ChargerConnectionStatus
+
+    plugged = Battery(charger_connection_status=ChargerConnectionStatus.CONNECTED)
+    unplugged = Battery(charger_connection_status=ChargerConnectionStatus.DISCONNECTED)
+    assert utils.CHARGING_BLIP_HOLD_SECONDS == 15
+    assert utils.hold_charging("charging", "idle", plugged) is True
+    assert utils.hold_charging("charging", "idle", None) is True  # no battery reply: still a blip
+    assert utils.hold_charging("charging", "idle", unplugged) is False  # unplugging shows at once
+    assert utils.hold_charging("charging", "done", plugged) is False
+    assert utils.hold_charging("charging", "charging", plugged) is False
+    assert utils.hold_charging("idle", "charging", plugged) is False
+    assert utils.hold_charging("done", "idle", plugged) is False

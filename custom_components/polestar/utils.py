@@ -60,6 +60,18 @@ def charging_status(battery: Any) -> str | None:
     return basic if basic in CHARGING_STATUS_OPTIONS else None
 
 
+# The car sometimes reports "idle" for a few seconds in the middle of a charge, then "charging" again. The Charging
+# status sensor holds "charging" this long before showing such a drop, so dashboards don't flicker and automations
+# listening for "charging stopped" don't fire. Unplugging, "done" and every other change still show at once.
+CHARGING_BLIP_HOLD_SECONDS = 15
+
+
+def hold_charging(shown: Any, raw: Any, battery: Any) -> bool:
+    """Whether a change from what the sensor shows to the car's latest status waits out the hold."""
+    connection = getattr(getattr(battery, "charger_connection_status", None), "name", None)
+    return shown == "charging" and raw == "idle" and connection != "DISCONNECTED"
+
+
 def install_time_attributes(software: Any) -> dict[str, Any]:
     """How long the offered update takes to install, and when it may be scheduled, in minutes."""
     if software is None:
