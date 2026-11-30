@@ -6,6 +6,12 @@ Dates are 2026.
 
 ## Unreleased
 
+## 0.6.11b3 (30 November)
+
+### Fixed
+
+- Stopping climate a few seconds after starting it no longer leaves it running. The car accepts a stop that arrives before it has begun the start, then starts anyway. Such a stop is now sent once more if the car reports the climate starting or running within 90 seconds. A new start cancels this.
+
 ## 0.6.11b2 (30 November)
 
 ### Changed
