@@ -37,7 +37,7 @@ from polestar_api.models.climatization import HeatingIntensity
 from polestar_api.models.common import Location, ResponseStatusCode
 from polestar_api.models.connectivity import ConnectivityInfo
 from polestar_api.models.dashboard import DashboardStatus
-from polestar_api.models.exterior import ExteriorStatus
+from polestar_api.models.exterior import ExteriorStatus, OpenStatus
 from polestar_api.models.health import Health
 from polestar_api.models.invocation import InvocationStatus
 from polestar_api.models.odometer import OdometerStatus
@@ -142,6 +142,11 @@ _INVOCATION_REFRESH_ATTRS: dict[str, tuple[str, ...]] = {
     "ClimatizationStop": ("climate",),
     "PreCleaning": ("precleaning",),
 }
+# A tailgate command can come back failed ("Request denied due to unknown response from FAS", "Transaction
+# timeout") while the boot still opens or closes, up to about 20 s later (seen 1 Dec 2026 on a Polestar 2). A failed
+# tailgate command is only reported once the boot has had this long to move, and not at all if it did.
+_TAILGATE_SETTLE_SECONDS = 45.0
+_TAILGATE_CHECK_SECONDS = 3.0
 # The climate status the car reports lags a start command by tens of seconds.
 _CLIMATE_START_LAG = 60.0
 # A stop sent while the car has not begun a just-sent start is accepted, but the car then starts anyway (seen
@@ -413,6 +418,8 @@ class PolestarCoordinator(DataUpdateCoordinator[PolestarVehicleData]):
         # Ends a parked resubscribe wait early (a command, activity, charging); see _resubscribe_pause.
         self._stream_wake = asyncio.Event()
         self._last_command_at = 0.0
+        # The last tailgate command: whether it asked to open, and the boot's open status when it was sent.
+        self._tailgate_request: tuple[bool, OpenStatus | None] | None = None
         # How long each stream's last subscription stayed open (seconds), for diagnostics.
         self.stream_last_session: dict[str, float] = {}
         self._unsupported_streams: set[str] = set()
@@ -476,6 +483,23 @@ class PolestarCoordinator(DataUpdateCoordinator[PolestarVehicleData]):
             return
 
         reason = response.message or _status_words(response.status.name)
+        request = getattr(self, "_tailgate_request", None)
+        if method == "TailgateControl" and request is not None:
+            # The boot may still move: wait and see before calling it a failure.
+            self._tailgate_request = None
+            if attrs:
+                self._schedule_background_refresh(*attrs)
+            self._start_background_task(
+                self._async_report_tailgate_failure(reason, *request),
+                name=f"polestar-{self.vehicle.vin}-tailgate-check",
+            )
+            return
+        self._report_command_failure(method, reason)
+        if attrs:
+            self._schedule_background_refresh(*attrs)
+
+    def _report_command_failure(self, method: str, reason: str) -> None:
+        """Warn, notify and let entities revert after a command the car did not complete."""
         _LOGGER.warning("Polestar %s command for %s failed: %s", method, self.vehicle.vin, reason)
         persistent_notification.async_create(
             self.hass,
@@ -485,8 +509,41 @@ class PolestarCoordinator(DataUpdateCoordinator[PolestarVehicleData]):
         )
         for listener in list(self._command_failure_listeners):
             listener()
-        if attrs:
-            self._schedule_background_refresh(*attrs)
+
+    def _tailgate_open_status(self) -> OpenStatus | None:
+        """The boot's open status as last reported, or None when unknown."""
+        exterior = self.data.exterior if self.data else None
+        tailgate = exterior.tailgate if exterior is not None else None
+        status = tailgate.status.open_status if tailgate is not None and tailgate.status is not None else None
+        return None if status in (None, OpenStatus.UNSPECIFIED) else status
+
+    def _tailgate_moved(self, want_open: bool, before: OpenStatus | None) -> bool:
+        """Whether the boot has reached what the command asked for, from a different state than when it was sent."""
+        now = self._tailgate_open_status()
+        wanted = (now in (OpenStatus.OPEN, OpenStatus.AJAR)) if want_open else (now == OpenStatus.CLOSED)
+        return now is not None and wanted and now != before
+
+    async def _async_report_tailgate_failure(self, reason: str, want_open: bool, before: OpenStatus | None) -> None:
+        """Report a failed tailgate command only if the boot doesn't move as asked within the settle time."""
+        waited = 0.0
+        while waited < _TAILGATE_SETTLE_SECONDS:
+            if self._tailgate_moved(want_open, before):
+                _LOGGER.debug(
+                    "Polestar TailgateControl for %s came back failed (%s), but the boot %s",
+                    self.vehicle.vin,
+                    reason,
+                    "opened" if want_open else "closed",
+                )
+                return
+            await asyncio.sleep(_TAILGATE_CHECK_SECONDS)
+            waited += _TAILGATE_CHECK_SECONDS
+        if self._tailgate_moved(want_open, before):
+            return
+        self._report_command_failure("TailgateControl", reason)
+
+    def _start_background_task(self, coro: Awaitable[Any], *, name: str) -> None:
+        """Run *coro* in the background for as long as the config entry is loaded."""
+        self.config_entry.async_create_background_task(self.hass, coro, name=name)
 
     @staticmethod
     def _command_succeeded(response: Any) -> bool:
@@ -1692,6 +1749,7 @@ class PolestarCoordinator(DataUpdateCoordinator[PolestarVehicleData]):
 
     async def async_open_tailgate(self) -> Any:
         """Open a power tailgate."""
+        self._tailgate_request = (True, self._tailgate_open_status())
         response = await self.async_run_command(
             self.vehicle.open_tailgate,
             error_message="Open tailgate command failed",
@@ -1702,6 +1760,7 @@ class PolestarCoordinator(DataUpdateCoordinator[PolestarVehicleData]):
 
     async def async_close_tailgate(self) -> Any:
         """Close a power tailgate."""
+        self._tailgate_request = (False, self._tailgate_open_status())
         response = await self.async_run_command(
             self.vehicle.close_tailgate,
             error_message="Close tailgate command failed",

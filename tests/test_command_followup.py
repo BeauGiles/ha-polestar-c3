@@ -247,3 +247,120 @@ def test_optimistic_value_reverts_when_command_later_fails(monkeypatch):
     assert entity._resolve_optimistic(False) is False
     assert entity.writes == writes + 1
     assert timers.cancelled == 1
+
+
+def _tailgate(status):
+    from polestar_api.models.exterior import DoorStatus, ExteriorStatus, TailgateStatus
+
+    return SimpleNamespace(exterior=ExteriorStatus(tailgate=TailgateStatus(status=DoorStatus(open_status=status))))
+
+
+def _tailgate_coordinator(monkeypatch, before):
+    module, _ = _load(monkeypatch, FakeRegistry())
+    coordinator, notifications = _invocation_coordinator(module)
+    coordinator.data = _tailgate(before)
+    coordinator.tasks = []
+    coordinator._start_background_task = lambda coro, *, name: coordinator.tasks.append(coro)
+    return module, coordinator, notifications
+
+
+async def _run_with_boot(module, monkeypatch, coordinator, moves_to, after_checks):
+    """Run the tailgate check, the boot reporting *moves_to* after *after_checks* waits (never if None)."""
+    sleeps = []
+
+    async def fake_sleep(seconds):
+        sleeps.append(seconds)
+        if moves_to is not None and len(sleeps) == after_checks:
+            coordinator.data = _tailgate(moves_to)
+
+    monkeypatch.setattr(module.asyncio, "sleep", fake_sleep)
+    for task in coordinator.tasks:
+        await task
+    return sleeps
+
+
+@pytest.mark.asyncio
+async def test_failed_tailgate_open_is_not_reported_when_the_boot_opens(monkeypatch):
+    from polestar_api.models.exterior import OpenStatus
+
+    module, coordinator, notifications = _tailgate_coordinator(monkeypatch, OpenStatus.CLOSED)
+    reverted = []
+    coordinator.async_add_command_failure_listener(lambda: reverted.append(True))
+    coordinator._tailgate_request = (True, OpenStatus.CLOSED)
+
+    coordinator._handle_invocation_result(
+        "TailgateControl",
+        InvocationResponse(status=InvocationStatus.UNKNOWN_CAR_ERROR, message="Request denied due to unknown response from FAS"),
+    )
+    # Nothing is reported straight away; the boot gets a look first.
+    assert notifications == [] and reverted == []
+    assert coordinator.refreshes == [("exterior",)]
+
+    await _run_with_boot(module, monkeypatch, coordinator, OpenStatus.OPEN, after_checks=3)
+
+    assert notifications == []
+    assert reverted == []
+
+
+@pytest.mark.asyncio
+async def test_failed_tailgate_close_is_not_reported_when_the_boot_closes(monkeypatch):
+    from polestar_api.models.exterior import OpenStatus
+
+    module, coordinator, notifications = _tailgate_coordinator(monkeypatch, OpenStatus.OPEN)
+    coordinator._tailgate_request = (False, OpenStatus.OPEN)
+
+    coordinator._handle_invocation_result(
+        "TailgateControl", InvocationResponse(status=InvocationStatus.UNKNOWN_CAR_ERROR, message="Transaction timeout")
+    )
+    await _run_with_boot(module, monkeypatch, coordinator, OpenStatus.CLOSED, after_checks=7)
+
+    assert notifications == []
+
+
+@pytest.mark.asyncio
+async def test_failed_tailgate_open_is_reported_when_the_boot_stays_shut(monkeypatch):
+    from polestar_api.models.exterior import OpenStatus
+
+    module, coordinator, notifications = _tailgate_coordinator(monkeypatch, OpenStatus.CLOSED)
+    reverted = []
+    coordinator.async_add_command_failure_listener(lambda: reverted.append(True))
+    coordinator._tailgate_request = (True, OpenStatus.CLOSED)
+
+    coordinator._handle_invocation_result(
+        "TailgateControl", InvocationResponse(status=InvocationStatus.UNKNOWN_CAR_ERROR, message="Transaction timeout")
+    )
+    sleeps = await _run_with_boot(module, monkeypatch, coordinator, None, after_checks=0)
+
+    assert sum(sleeps) == module._TAILGATE_SETTLE_SECONDS
+    assert len(notifications) == 1
+    assert "Transaction timeout" in notifications[0][0][1]
+    assert reverted == [True]
+
+
+@pytest.mark.asyncio
+async def test_open_to_an_already_open_boot_still_reports_a_failure(monkeypatch):
+    from polestar_api.models.exterior import OpenStatus
+
+    module, coordinator, notifications = _tailgate_coordinator(monkeypatch, OpenStatus.OPEN)
+    coordinator._tailgate_request = (True, OpenStatus.OPEN)
+
+    coordinator._handle_invocation_result(
+        "TailgateControl", InvocationResponse(status=InvocationStatus.UNKNOWN_CAR_ERROR, message="Transaction timeout")
+    )
+    await _run_with_boot(module, monkeypatch, coordinator, None, after_checks=0)
+
+    assert len(notifications) == 1
+
+
+def test_tailgate_failure_without_a_recorded_request_is_reported_at_once(monkeypatch):
+    from polestar_api.models.exterior import OpenStatus
+
+    _, coordinator, notifications = _tailgate_coordinator(monkeypatch, OpenStatus.CLOSED)
+    coordinator._tailgate_request = None
+
+    coordinator._handle_invocation_result(
+        "TailgateControl", InvocationResponse(status=InvocationStatus.UNKNOWN_CAR_ERROR, message="Transaction timeout")
+    )
+
+    assert coordinator.tasks == []
+    assert len(notifications) == 1

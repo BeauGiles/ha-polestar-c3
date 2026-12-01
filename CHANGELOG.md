@@ -6,6 +6,10 @@ Dates are 2026.
 
 ## Unreleased
 
+### Fixed
+
+- Open boot and Close boot no longer warn "Polestar command failed" when the boot moves anyway. The backend sometimes answers a tailgate command with "Request denied due to unknown response from FAS" or "Transaction timeout" while the boot still opens or closes, up to about 20 seconds later. A failed tailgate command is now only reported if the boot hasn't moved as asked after 45 seconds.
+
 ## 0.6.11b4 (30 November)
 
 ### Added
