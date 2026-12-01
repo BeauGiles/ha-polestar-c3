@@ -145,7 +145,7 @@ _INVOCATION_REFRESH_ATTRS: dict[str, tuple[str, ...]] = {
 # A tailgate command can come back failed ("Request denied due to unknown response from FAS", "Transaction
 # timeout") while the boot still opens or closes, up to about 20 s later (seen 1 Dec 2026 on a Polestar 2). A failed
 # tailgate command is only reported once the boot has had this long to move, and not at all if it did.
-_TAILGATE_SETTLE_SECONDS = 45.0
+_TAILGATE_SETTLE_SECONDS = 30.0
 _TAILGATE_CHECK_SECONDS = 3.0
 # The climate status the car reports lags a start command by tens of seconds.
 _CLIMATE_START_LAG = 60.0
