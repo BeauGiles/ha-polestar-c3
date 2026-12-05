@@ -53,7 +53,7 @@ Reports of what works and what doesn't on your model are welcome. Please [open a
 | Fuel amount, fuel level, fuel range, average fuel consumption⁶ | ➖ | 🧪 |
 | Outside temperature | ✅ | ✅ |
 | Weather condition at the car (cloudy, partly cloudy, sunny, rainy, snowy) | 🧪 | 🧪 |
-| Outside air quality and pollen at the car (good, moderate or poor; the index where the provider gives one; PM2.5, PM10, NO₂, O₃, CO, SO₂; one sensor per pollen type, none to very high). Read hourly; only what the provider has for that place gets a sensor | ✅ | 🧪 |
+| Outside air quality and pollen at the car, as attributes of Weather condition (good, moderate or poor; the index where the provider gives one; PM2.5, PM10, NO₂, O₃, CO, SO₂ with their levels; each pollen type, none to very high). Read hourly | ✅ | 🧪 |
 | Service required (with urgency), days, distance and engine hours to service | ✅ | ✅ |
 | Service plan⁷ | 🧪 | ➖ |
 | Tyre warning, per-wheel grades | ◐ | ◐ |

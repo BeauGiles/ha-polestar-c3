@@ -33,6 +33,7 @@ from homeassistant.const import (
 )
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
+from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.entity import EntityCategory
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from homeassistant.helpers.event import async_call_later, async_track_time_interval
@@ -478,6 +479,8 @@ SENSORS: tuple[PolestarSensorDescription, ...] = (
         device_class=SensorDeviceClass.ENUM,
         options=list(WEATHER_CONDITION_OPTIONS.values()),
         value_fn=lambda d: weather_condition(d.weather),
+        # Outside air quality and pollen (read hourly) ride along here rather than as a dozen sensors.
+        attrs_fn=lambda d: aq.air_quality_attributes(d.air_quality),
     ),
     PolestarSensorDescription(
         key="fl_tyre_pressure",
@@ -723,25 +726,21 @@ async def async_setup_entry(
         async_add_entities(
             async_filter_supported_entities(hass, coordinator, "sensor", [PolestarNextClimateTimerSensor(coordinator)])
         )
-        _setup_air_quality(entry, coordinator, async_add_entities)
+        _remove_air_quality_sensors(hass, entry, coordinator.vehicle.vin)
 
 
-def _setup_air_quality(entry: ConfigEntry, coordinator, async_add_entities: AddEntitiesCallback) -> None:
-    """Add an air quality or pollen sensor the first time a reply holds it (the reply varies by place and season)."""
-    added: set[tuple[str, str]] = set()
 
-    @callback
-    def _add_new() -> None:
-        data = coordinator.data
-        report = getattr(data, "air_quality", None) if data is not None else None
-        new = [k for k in aq.entity_keys(report) if k not in added]
-        if not new:
-            return
-        added.update(new)
-        async_add_entities([_air_quality_entity(coordinator, kind, key) for kind, key in new])
-
-    _add_new()
-    entry.async_on_unload(coordinator.async_add_listener(_add_new))
+def _remove_air_quality_sensors(hass: HomeAssistant, entry: ConfigEntry, vin: str) -> None:
+    """0.6.11b8 had a sensor per pollutant and pollen type; they are attributes of Weather condition now."""
+    registry = er.async_get(hass)
+    prefix = f"{vin}_"
+    for reg in er.async_entries_for_config_entry(registry, entry.entry_id):
+        if (
+            reg.domain == "sensor"
+            and reg.unique_id.startswith(prefix)
+            and aq.removed_unique_id_suffix(reg.unique_id.removeprefix(prefix))
+        ):
+            registry.async_remove(reg.entity_id)
 
 
 class PolestarSensor(PolestarEntity, SensorEntity):
@@ -1150,151 +1149,3 @@ class PolestarNextClimateTimerSensor(PolestarEntity, SensorEntity):
             return {}
         return {"slot": found[1].index + 1, **serialize_parking_climate_timer(found[1])}
 
-
-# Translation keys for the pollutants and pollen types the apps know; others are named from the reply.
-_POLLUTANT_TRANSLATION_KEYS = {
-    "pm25": "outside_pm25",
-    "pm10": "outside_pm10",
-    "no2": "outside_no2",
-    "o3": "outside_o3",
-    "so2": "outside_so2",
-    "co": "outside_co",
-}
-_POLLEN_TRANSLATION_KEYS = {
-    "alder": "pollen_alder",
-    "ash": "pollen_ash",
-    "birch": "pollen_birch",
-    "cottonwood": "pollen_cottonwood",
-    "grass": "pollen_grass",
-    "hazel": "pollen_hazel",
-    "mugwort": "pollen_mugwort",
-    "oak": "pollen_oak",
-    "olive": "pollen_olive",
-    "pine": "pollen_pine",
-    "ragweed": "pollen_ragweed",
-}
-
-
-def _air_quality_entity(coordinator, kind: str, key: str) -> SensorEntity:
-    if kind == "aqi":
-        return PolestarAirQualityIndexSensor(coordinator)
-    if kind == "level":
-        return PolestarAirQualityLevelSensor(coordinator)
-    if kind == "pollutant":
-        return PolestarPollutantSensor(coordinator, key)
-    return PolestarPollenSensor(coordinator, key)
-
-
-class _AirQualityBase(PolestarEntity, SensorEntity):
-    """Outside air quality and pollen at the car's location, read about hourly."""
-
-    _attr_should_poll = False
-
-    def __init__(self, coordinator, unique_key: str) -> None:
-        super().__init__(coordinator)
-        self._attr_unique_id = f"{self._vehicle.vin}_{unique_key}"
-
-    @property
-    def _report(self):
-        data = self.coordinator.data
-        return getattr(data, "air_quality", None) if data is not None else None
-
-
-class PolestarAirQualityIndexSensor(_AirQualityBase):
-    """The overall air quality index, only where the provider gives one (it sends -1 elsewhere)."""
-
-    _attr_translation_key = "outside_air_quality_index"
-    _attr_device_class = SensorDeviceClass.AQI
-    _attr_state_class = SensorStateClass.MEASUREMENT
-
-    def __init__(self, coordinator) -> None:
-        super().__init__(coordinator, aq.AQI_KEY)
-
-    @property
-    def native_value(self) -> int | None:
-        report = self._report
-        return report.aqi if report is not None else None
-
-    @property
-    def extra_state_attributes(self) -> dict[str, Any]:
-        return aq.level_attributes(self._report)
-
-
-class PolestarAirQualityLevelSensor(_AirQualityBase):
-    """Good, moderate or bad: the worst pollutant's level, as the app colours its air quality card."""
-
-    _attr_translation_key = "outside_air_quality"
-    _attr_device_class = SensorDeviceClass.ENUM
-    _attr_options = aq.POLLUTANT_LEVEL_OPTIONS
-    _attr_icon = "mdi:air-filter"
-
-    def __init__(self, coordinator) -> None:
-        super().__init__(coordinator, aq.LEVEL_KEY)
-
-    @property
-    def native_value(self) -> str | None:
-        report = self._report
-        return report.worst_level_name if report is not None else None
-
-    @property
-    def extra_state_attributes(self) -> dict[str, Any]:
-        return aq.level_attributes(self._report)
-
-
-class PolestarPollutantSensor(_AirQualityBase):
-    """One pollutant's concentration; its level (good, moderate, bad) is an attribute."""
-
-    _attr_state_class = SensorStateClass.MEASUREMENT
-
-    def __init__(self, coordinator, key: str) -> None:
-        super().__init__(coordinator, aq.pollutant_key(key))
-        self._key = key
-        pollutant = self._report.pollutant(key) if self._report is not None else None
-        unit = aq.ha_unit(pollutant.unit if pollutant else None)
-        self._attr_native_unit_of_measurement = unit
-        device_class = aq.pollutant_device_class(key, unit)
-        if device_class is not None:
-            self._attr_device_class = SensorDeviceClass(device_class)
-        if key in _POLLUTANT_TRANSLATION_KEYS:
-            self._attr_translation_key = _POLLUTANT_TRANSLATION_KEYS[key]
-        else:
-            self._attr_name = f"Outside {pollutant.display_name if pollutant else key}"
-            self._attr_icon = "mdi:molecule"
-
-    @property
-    def native_value(self) -> float | None:
-        report = self._report
-        pollutant = report.pollutant(self._key) if report is not None else None
-        return pollutant.value if pollutant is not None else None
-
-    @property
-    def extra_state_attributes(self) -> dict[str, Any]:
-        return aq.pollutant_attributes(self._report, self._key)
-
-
-class PolestarPollenSensor(_AirQualityBase):
-    """One pollen type's level, none to very high."""
-
-    _attr_device_class = SensorDeviceClass.ENUM
-    _attr_options = aq.POLLEN_LEVEL_OPTIONS
-    _attr_icon = "mdi:flower-pollen"
-
-    def __init__(self, coordinator, key: str) -> None:
-        super().__init__(coordinator, aq.pollen_key(key))
-        self._key = key
-        if key in _POLLEN_TRANSLATION_KEYS:
-            self._attr_translation_key = _POLLEN_TRANSLATION_KEYS[key]
-        else:
-            pollen = self._report.pollen_type(key) if self._report is not None else None
-            self._attr_translation_key = "pollen"  # for the states; the name comes from the reply
-            self._attr_name = f"{pollen.display_name if pollen else key.title()} pollen"
-
-    @property
-    def native_value(self) -> str | None:
-        report = self._report
-        pollen = report.pollen_type(self._key) if report is not None else None
-        return pollen.level_name if pollen is not None else None
-
-    @property
-    def extra_state_attributes(self) -> dict[str, Any]:
-        return aq.pollen_attributes(self._report, self._key)
