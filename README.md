@@ -100,7 +100,8 @@ Reports of what works and what doesn't on your model are welcome. Please [open a
 | Target SoC mode (daily, long trip, custom) | ◐ | 🧪 ◐ |
 | Charging schedule: switch, start and end times | ✅ | ✅ |
 | Start and stop charging | ✅ | ✅ |
-| Parking climate timers: switches, calendars, next timer (opt in) | ✅ | 🧪 |
+| Parking climate timers: switches and next timer (opt in) | ✅ | ✅ |
+| Parking climate timers: calendars (opt in) | ✅ | 🧪 |
 | Software update: schedule, install, cancel | ✅ | 🧪 |
 | Manage saved charge locations (services) | ✅ | ➖ |
 
