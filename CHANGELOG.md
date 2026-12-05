@@ -8,7 +8,7 @@ Dates are 2026.
 
 ### Added
 
-- **Climate timers option** (off by default, under Configure). It turns on everything for the parking climate timers; with it off the timers are not read at all (one request fewer every 5 to 30 minutes). If a timer calendar was enabled before this version, the option is turned on for you, so nothing disappears. Matches Volvo C3 0.5.17.
+- **Climate timers option** (off by default, under Configure). It turns on everything for the parking climate timers; with it off the timers are not read at all (one request fewer every 5 to 30 minutes). If a timer calendar was enabled before this version, the option is turned on for you, so nothing disappears. Matches Volvo C3 0.5.16b6.
 - **Climate timer switches**, one per slot: turn a timer on or off without deleting it, as the app's timer list does. Attributes give the ready time, days, repeat and `sync_status` (`synced`, or `pending` until the car has the change).
 - **Next climate timer** sensor: when a switched-on timer next has the car ready, with that timer's details as attributes.
 - **`set_climate_timer` action**, targeting a Climate timer switch. It can set a one-off timer on several days (runs once, on the next of them), which a calendar event can't express. `delete_climate_timer` now also takes a Climate timer switch.

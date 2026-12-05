@@ -144,7 +144,7 @@ def _async_remove_replaced_entities(hass: HomeAssistant, vin: str) -> None:
 
 
 def _migrate_climate_timers_option(hass: HomeAssistant, entry: ConfigEntry) -> None:
-    """Climate timers became an option (off by default) in 0.6.12. Keep them on for anyone using a timer calendar."""
+    """Climate timers became an option (off by default) in 0.6.11b6. Keep them on for anyone using a timer calendar."""
     if CONF_CLIMATE_TIMERS in entry.options:
         return
     in_use = any(
