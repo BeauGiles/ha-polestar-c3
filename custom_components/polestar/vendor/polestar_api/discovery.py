@@ -78,6 +78,8 @@ class GrpcEndpoint:
     host: str
     port: int
     keep_alive_time: int | None = None
+    # REST base on the same backend (c3.url), e.g. https://cepmobtoken.kr.prod.c3.volvocars.com
+    rest_url: str | None = None
 
 
 @dataclass
@@ -118,7 +120,10 @@ async def discover_c3_endpoint(access_token: str) -> GrpcEndpoint:
     if not host:
         raise ApiError("C3 discovery response missing grpcHost")
 
-    return GrpcEndpoint(host=host, port=int(port), keep_alive_time=keep_alive)
+    rest_url = c3.get("url")
+    if not (isinstance(rest_url, str) and rest_url.startswith("https://")):
+        rest_url = None
+    return GrpcEndpoint(host=host, port=int(port), keep_alive_time=keep_alive, rest_url=rest_url)
 
 
 async def get_vehicles(access_token: str) -> list[VehicleInfo]:

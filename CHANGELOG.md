@@ -6,6 +6,16 @@ Dates are 2026.
 
 ## Unreleased
 
+### Added
+
+- **Outside air quality and pollen** at the car's location, as the app's air quality card shows them. Read hourly from `GET /air-quality/current-conditions/{vin}` on the C3 REST host (discovery's `c3.url`) with the same sign-in. Sensors appear only for what the reply holds, so they vary by country and season:
+  - **Outside air quality**: good, moderate or poor (the worst pollutant), with each pollutant's level as attributes.
+  - **Outside air quality index**: only where the provider gives an index. In Australia it sends none (-1), so this sensor doesn't appear.
+  - One sensor per pollutant (PM2.5, PM10, nitrogen dioxide, ozone, carbon monoxide, sulphur dioxide) with its concentration in µg/m³ and its level as an attribute.
+  - One sensor per pollen type (grass, birch, ragweed, alder, ash, oak, olive, pine, mugwort, cottonwood, hazel), from none to very high, with the plants' levels as an attribute.
+  - A backend that doesn't offer it (404) is treated as unsupported and asked again once a day or with the Refresh button.
+- **Weather condition** sensor: cloudy, partly cloudy, sunny, rainy or snowy, from the weather report the outside temperature already comes from (it was an attribute of Outside temperature). Unknown when the car doesn't send one.
+
 ## 0.6.11b7 (5 December)
 
 ### Changed
