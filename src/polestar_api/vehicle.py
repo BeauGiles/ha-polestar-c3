@@ -34,6 +34,7 @@ from .models.honkflash import HonkFlashAction, HonkAndFlashResponse
 from .models.locks import CarLockResponse, CarUnlockResponse, LockAlarmLevel, LockFeedback, UnlockFeedback, TrunkUnlockResponse
 from .models.odometer import OdometerStatus
 from .models.wakeup import WakeUpReason, WakeUpResponse
+from .models.air_quality import AirQualityReport
 from .models.weather import WeatherReport
 from .models.tailgate import TailgateControlResponse, TailgateControlType
 from .models.window import WindowControlType
@@ -57,6 +58,7 @@ from .services.ota import OtaServiceClient
 from .services.parking_climate_timer import ParkingClimateTimerServiceClient
 from .services.precleaning import PreCleaningServiceClient
 from .services.target_soc import TargetSocServiceClient
+from .services.air_quality import AirQualityServiceClient
 from .services.weather import WeatherServiceClient
 
 if TYPE_CHECKING:
@@ -205,6 +207,7 @@ class Vehicle:
         self._precleaning = PreCleaningServiceClient(connection, vin)
         self._target_soc = TargetSocServiceClient(connection, vin)
         self._weather = WeatherServiceClient(connection, vin)
+        self._air_quality = AirQualityServiceClient(connection, vin)
 
     # -- Car information --
 
@@ -578,6 +581,10 @@ class Vehicle:
     async def get_weather(self) -> WeatherReport | None:
         """Temperature at the car's current location, or ``None`` if unavailable."""
         return await self._weather.get_report()
+
+    async def get_air_quality(self) -> AirQualityReport | None:
+        """Outside air quality and pollen at the car's location, or ``None`` if the reply holds neither."""
+        return await self._air_quality.get_current()
 
     # -- OTA --
 

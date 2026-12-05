@@ -25,6 +25,10 @@ class ApiError(PolestarError):
         self.status_code = status_code
 
 
+class FeatureNotAvailableError(ApiError):
+    """A REST endpoint answered that it does not serve this car or market (404, 403 or 501)."""
+
+
 _UNSUPPORTED_MESSAGES = ("Functionality not supported", "Method not found")
 
 
@@ -37,6 +41,8 @@ def is_unsupported_feature_error(err: BaseException) -> bool:
     from grpclib.const import Status
     from grpclib.exceptions import GRPCError
 
+    if isinstance(err, FeatureNotAvailableError):
+        return True
     return (
         isinstance(err, GRPCError)
         and err.status == Status.UNIMPLEMENTED

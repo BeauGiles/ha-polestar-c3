@@ -378,6 +378,16 @@ def sync_attributes(metadata: Any) -> dict[str, Any]:
 
 # WeatherProtos.WeatherCondition in the Volvo app (the app's names).
 WEATHER_CONDITIONS = {1: "Cloudy", 2: "Partly cloudy", 3: "Sunny", 4: "Rainy", 5: "Snowy"}
+# The same codes as enum sensor states (0 not sent, 6 unknown: no state).
+WEATHER_CONDITION_OPTIONS = {1: "cloudy", 2: "partly_cloudy", 3: "sunny", 4: "rainy", 5: "snowy"}
+
+
+def weather_condition(weather: Any) -> str | None:
+    """The weather service's condition at the car (cloudy, partly cloudy, sunny, rainy, snowy), or None."""
+    code = getattr(weather, "condition_code", 0) if weather else 0
+    if isinstance(code, bool) or not isinstance(code, int):
+        return None
+    return WEATHER_CONDITION_OPTIONS.get(code)
 
 
 def weather_attributes(weather: Any) -> dict[str, Any]:

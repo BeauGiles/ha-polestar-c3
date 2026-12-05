@@ -47,6 +47,7 @@ from polestar_api.models.parking_climate_timer import (
     ParkingClimateTimerSettings,
 )
 from polestar_api.models.precleaning import PreCleaningInfo
+from polestar_api.models.air_quality import AirQualityReport
 from polestar_api.models.weather import WeatherReport
 
 from .const import (
@@ -262,6 +263,8 @@ class PolestarVehicleData:
     odometer: OdometerStatus | None = None
     precleaning: PreCleaningInfo | None = None
     weather: WeatherReport | None = None
+    # Outside air quality and pollen where the car is (REST; hourly).
+    air_quality: AirQualityReport | None = None
     software: CarSoftwareInfo | None = None
     ota_schedule: Scheduler | None = None
     target_soc: TargetSocResponse | None = None
@@ -291,6 +294,7 @@ _FETCH_ATTRS: tuple[tuple[str, str], ...] = (
     ("connectivity", "get_connectivity"),
     ("precleaning", "get_precleaning"),
     ("weather", "get_weather"),
+    ("air_quality", "get_air_quality"),
     ("software", "get_software_info"),
     ("ota_schedule", "get_ota_schedule"),
     ("target_soc", "get_target_soc"),
@@ -319,6 +323,8 @@ _SLOW_FETCH_SECONDS: dict[str, float] = {
     "ota_schedule": 3600.0,
     "connectivity": 3600.0,
     "weather": 900.0,
+    # The provider updates air quality and pollen about hourly; the app reads it when its card is opened.
+    "air_quality": 3600.0,
     "health": 900.0,
     "dashboard": 900.0,
     "charge_locations": 900.0,

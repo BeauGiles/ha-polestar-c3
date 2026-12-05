@@ -52,6 +52,7 @@ class PolestarApi:
             host=endpoint.host,
             port=endpoint.port,
             auth=self._auth,
+            rest_url=endpoint.rest_url,
         )
 
     async def get_vehicles(self) -> list[Vehicle]:

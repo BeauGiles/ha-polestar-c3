@@ -8,6 +8,7 @@ from dataclasses import replace
 import logging
 import random
 
+from polestar_api.models.air_quality import AirQualityReport, parse_air_quality
 from polestar_api.models.availability import (
     Availability,
     AvailabilityStatus,
@@ -364,6 +365,30 @@ class DemoVehicle:
     async def get_weather(self) -> WeatherReport:
         return WeatherReport(
             temperature_celsius=14.0 + random.uniform(-0.5, 0.5),
+            condition_code=2,
+        )
+
+    async def get_air_quality(self) -> AirQualityReport | None:
+        return parse_air_quality(
+            {
+                "aqiData": {
+                    "aqi": -1,
+                    "pollutants": [
+                        {"displayName": "PM2.5", "concentration": {"value": "5", "unit": "µg/m³", "level": 1}},
+                        {"displayName": "PM10", "concentration": {"value": "28", "unit": "µg/m³", "level": 1}},
+                        {"displayName": "NO₂", "fullName": "Nitrogen dioxide",
+                         "concentration": {"value": "6", "unit": "µg/m³", "level": 1}},
+                        {"displayName": "O₃", "fullName": "Ozone",
+                         "concentration": {"value": "48", "unit": "µg/m³", "level": 2}},
+                    ],
+                },
+                "pollenData": {
+                    "pollenTypes": [
+                        {"displayName": "Grass", "overallLevel": 3},
+                        {"displayName": "Birch", "overallLevel": 5},
+                    ]
+                },
+            }
         )
 
     async def get_software_info(self) -> CarSoftwareInfo:
