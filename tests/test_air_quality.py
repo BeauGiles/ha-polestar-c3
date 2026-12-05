@@ -91,30 +91,37 @@ def test_slug():
     assert parse_air_quality(reply).pollen[0].key == "grass"
 
 
-def test_sensors_follow_what_the_reply_holds():
+def test_weather_condition_attributes():
     report = parse_air_quality(LIVE_REPLY)
-    # No index sensor while the provider sends -1; one per pollutant and pollen type.
-    assert aq.entity_keys(report) == [
-        ("level", ""), ("pollutant", "pm25"), ("pollutant", "no2"), ("pollutant", "o3"),
-        ("pollutant", "pm10"), ("pollutant", "co"), ("pollutant", "so2"), ("pollen", "grass"),
-    ]
-    with_index = parse_air_quality({"aqiData": {"aqi": 12}})
-    assert aq.entity_keys(with_index) == [("aqi", "")]
-    assert aq.entity_keys(None) == []
+    mu = "\u03bcg/m³"  # Home Assistant's CONCENTRATION_MICROGRAMS_PER_CUBIC_METER
+    assert aq.air_quality_attributes(report) == {
+        "air_quality": "good",
+        "air_quality_time": "2026-12-05T10:00:00+00:00",
+        "pm25": 5.0, "pm25_level": "good",
+        "no2": 6.0, "no2_level": "good",
+        "o3": 48.0, "o3_level": "good",
+        "pm10": 28.0, "pm10_level": "good",
+        "co": 32.0, "co_level": "good",
+        "so2": 2.0, "so2_level": "good",
+        "pollutant_unit": mu,
+        "pollen_grass": "low",
+    }  # no air_quality_index: the provider sent -1
+    with_index = parse_air_quality({"aqiData": {"aqi": 12, "pollutants": [
+        {"displayName": "PM2.5", "concentration": {"value": "1", "unit": "µg/m³", "level": 2}},
+        {"displayName": "CO", "concentration": {"value": "0.3", "unit": "ppm", "level": 1}},
+    ]}})
+    attrs = aq.air_quality_attributes(with_index)
+    assert (attrs["air_quality_index"], attrs["air_quality"]) == (12, "moderate")
+    assert (attrs["pm25_unit"], attrs["co_unit"]) == (mu, "ppm") and "pollutant_unit" not in attrs
+    assert aq.air_quality_attributes(None) == {}
 
 
-def test_units_device_classes_and_attributes():
-    report = parse_air_quality(LIVE_REPLY)
-    assert aq.ha_unit("µg/m³") == "μg/m³"  # Home Assistant's CONCENTRATION_MICROGRAMS_PER_CUBIC_METER
-    assert aq.pollutant_device_class("no2", "μg/m³") == "nitrogen_dioxide"
-    assert aq.pollutant_device_class("co", "μg/m³") is None  # older Home Assistant takes CO only in ppm
-    assert aq.pollutant_device_class("co", "ppm") == "carbon_monoxide"
-    assert aq.pollutant_attributes(report, "no2") == {
-        "level": "good", "full_name": "Nitrogen dioxide", "report_time": "2026-12-05T10:00:00+00:00",
-    }
-    assert aq.pollen_attributes(report, "grass") == {"level_value": 3, "plants": {"Graminales": "low"}}
-    assert aq.level_attributes(report)["so2"] == "good"
-    assert aq.pollutant_attributes(report, "nope") == {}
+def test_the_old_air_quality_sensors_are_picked_out_for_removal():
+    old = ["outside_air_quality", "outside_air_quality_index", "outside_pm25", "outside_no2", "outside_nh3",
+           "pollen_grass", "pollen_planetree"]
+    kept = ["outside_temperature", "weather_condition", "pm25_cabin", "battery"]
+    assert all(aq.removed_unique_id_suffix(s) for s in old)
+    assert not any(aq.removed_unique_id_suffix(s) for s in kept)
 
 
 def test_discovery_keeps_the_rest_url(monkeypatch):

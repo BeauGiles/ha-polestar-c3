@@ -1,42 +1,14 @@
-"""Which outside air quality and pollen sensors a reply calls for, and their states and attributes.
+"""Outside air quality and pollen as attributes of the Weather condition sensor.
 
-Kept free of Home Assistant imports so the tests can load it on its own. The sensor platform turns these into
-entities, adding one the first time a reply holds that pollutant or pollen type.
+Kept free of Home Assistant imports so the tests can load it on its own. One sensor per pollutant and pollen type
+(0.6.11b8) cluttered the device page, so they became attributes here; removed_unique_id_suffix() picks
+out the old entities for removal.
 """
 
 from __future__ import annotations
 
 from datetime import UTC, datetime
 from typing import Any
-
-# Pollutant key (from its display name) -> SensorDeviceClass value. Carbon monoxide only takes ppm in older
-# Home Assistant versions, so it gets the device class only when the reply is in ppm (see pollutant_device_class).
-POLLUTANT_DEVICE_CLASSES: dict[str, str] = {
-    "pm25": "pm25",
-    "pm10": "pm10",
-    "no2": "nitrogen_dioxide",
-    "o3": "ozone",
-    "so2": "sulphur_dioxide",
-    "co": "carbon_monoxide",
-}
-# Pollen types the apps know (PollenModel.Type; "grass" is GRAMINALES). Others still get a sensor, named from
-# the reply.
-KNOWN_POLLEN: tuple[str, ...] = (
-    "alder", "ash", "birch", "cottonwood", "grass", "hazel", "mugwort", "oak", "olive", "pine", "ragweed",
-)
-POLLUTANT_LEVEL_OPTIONS: list[str] = ["good", "moderate", "bad"]
-POLLEN_LEVEL_OPTIONS: list[str] = ["none", "very_low", "low", "moderate", "high", "very_high"]
-
-AQI_KEY = "outside_air_quality_index"
-LEVEL_KEY = "outside_air_quality"
-
-
-def pollutant_key(key: str) -> str:
-    return f"outside_{key}"
-
-
-def pollen_key(key: str) -> str:
-    return f"pollen_{key}"
 
 
 def ha_unit(unit: str | None) -> str | None:
@@ -46,77 +18,43 @@ def ha_unit(unit: str | None) -> str | None:
     return unit.replace("µ", "μ").replace("m3", "m³")
 
 
-def pollutant_device_class(key: str, unit: str | None) -> str | None:
-    device_class = POLLUTANT_DEVICE_CLASSES.get(key)
-    if device_class == "carbon_monoxide" and unit != "ppm":
-        return None
-    return device_class
+def air_quality_attributes(report: Any) -> dict[str, Any]:
+    """Flat attributes for templates and cards, only for what the reply holds.
 
-
-def entity_keys(report: Any) -> list[tuple[str, str]]:
-    """(kind, source key) for every sensor the reply holds data for: "aqi", "level", "pollutant" or "pollen"."""
+    ``air_quality`` (good, moderate, bad: the worst pollutant), ``air_quality_index`` (only where given),
+    ``air_quality_time``, each pollutant's concentration and ``<pollutant>_level``, ``pollutant_unit``, and
+    ``pollen_<type>`` (none to very_high).
+    """
     if report is None:
-        return []
-    keys: list[tuple[str, str]] = []
+        return {}
+    attrs: dict[str, Any] = {}
+    if report.worst_level_name:
+        attrs["air_quality"] = report.worst_level_name
     if report.aqi is not None:
-        keys.append(("aqi", ""))
-    if report.pollutants:
-        keys.append(("level", ""))
-    keys.extend(("pollutant", p.key) for p in report.pollutants)
-    keys.extend(("pollen", p.key) for p in report.pollen)
-    return keys
-
-
-def report_time(report: Any) -> str | None:
+        attrs["air_quality_index"] = report.aqi
     millis = getattr(report, "timestamp_epoch_millis", None)
-    if not millis:
-        return None
-    return datetime.fromtimestamp(millis / 1000, tz=UTC).isoformat()
-
-
-def level_attributes(report: Any) -> dict[str, Any]:
-    """Attributes for the overall air quality: each pollutant's level, and when the provider measured it."""
-    if report is None:
-        return {}
-    attrs: dict[str, Any] = {}
-    when = report_time(report)
-    if when:
-        attrs["report_time"] = when
+    if millis:
+        attrs["air_quality_time"] = datetime.fromtimestamp(millis / 1000, tz=UTC).isoformat()
+    units = set()
     for pollutant in report.pollutants:
+        attrs[pollutant.key] = pollutant.value
         if pollutant.level_name:
-            attrs[pollutant.key] = pollutant.level_name
+            attrs[f"{pollutant.key}_level"] = pollutant.level_name
+        if pollutant.unit:
+            units.add(ha_unit(pollutant.unit))
+    if len(units) == 1:
+        attrs["pollutant_unit"] = units.pop()
+    elif units:  # mixed units: name each one
+        for pollutant in report.pollutants:
+            if pollutant.unit:
+                attrs[f"{pollutant.key}_unit"] = ha_unit(pollutant.unit)
+    for pollen in report.pollen:
+        attrs[f"pollen_{pollen.key}"] = pollen.level_name
     return attrs
 
 
-def pollutant_attributes(report: Any, key: str) -> dict[str, Any]:
-    pollutant = report.pollutant(key) if report is not None else None
-    if pollutant is None:
-        return {}
-    attrs: dict[str, Any] = {"level": pollutant.level_name}
-    if pollutant.full_name:
-        attrs["full_name"] = pollutant.full_name
-    if pollutant.aqi is not None:
-        attrs["aqi"] = pollutant.aqi
-    when = report_time(report)
-    if when:
-        attrs["report_time"] = when
-    return attrs
-
-
-def pollen_attributes(report: Any, key: str) -> dict[str, Any]:
-    pollen = report.pollen_type(key) if report is not None else None
-    if pollen is None:
-        return {}
-    attrs: dict[str, Any] = {}
-    if pollen.level is not None:
-        attrs["level_value"] = pollen.level
-    plants = {name: _pollen_name(level) for name, level in pollen.plants if name}
-    if plants:
-        attrs["plants"] = plants
-    return attrs
-
-
-def _pollen_name(level: int | None) -> str | None:
-    if level is None or not 1 <= level <= len(POLLEN_LEVEL_OPTIONS):
-        return None
-    return POLLEN_LEVEL_OPTIONS[level - 1]
+def removed_unique_id_suffix(suffix: str) -> bool:
+    """Whether a sensor unique ID suffix (after "<vin>_") was one of 0.6.11b8's air quality or pollen sensors."""
+    # Every "outside_..." sensor but the outside temperature was an air quality one (including pollutants the
+    # apps don't know, which were named from the reply), and every "pollen_..." one a pollen type.
+    return suffix.startswith("pollen_") or (suffix.startswith("outside_") and suffix != "outside_temperature")
