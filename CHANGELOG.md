@@ -6,6 +6,8 @@ Dates are 2026.
 
 ## Unreleased
 
+## 0.6.11b8 (5 December)
+
 ### Added
 
 - **Outside air quality and pollen** at the car's location, as the app's air quality card shows them. Read hourly from `GET /air-quality/current-conditions/{vin}` on the C3 REST host (discovery's `c3.url`) with the same sign-in. Sensors appear only for what the reply holds, so they vary by country and season:
