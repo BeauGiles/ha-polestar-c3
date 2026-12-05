@@ -187,12 +187,12 @@ class PolestarClimateTimerSwitch(PolestarEntity, SwitchEntity):
 
     @property
     def is_on(self) -> bool | None:
-        timer = self.climate_timer_in_slot(self.coordinator.data, self._slot)
+        timer = climate_timer_in_slot(self.coordinator.data, self._slot)
         return None if timer is None else timer.activated
 
     @property
     def extra_state_attributes(self) -> dict[str, Any]:
-        timer = self.climate_timer_in_slot(self.coordinator.data, self._slot)
+        timer = climate_timer_in_slot(self.coordinator.data, self._slot)
         if timer is None:
             return {"slot": self._slot + 1, "empty": True}
         return {"slot": self._slot + 1, "empty": False, **serialize_parking_climate_timer(timer)}
@@ -204,7 +204,7 @@ class PolestarClimateTimerSwitch(PolestarEntity, SwitchEntity):
         await self._set_activated(False)
 
     async def _set_activated(self, activated: bool) -> None:
-        timer = self.climate_timer_in_slot(self.coordinator.data, self._slot)
+        timer = climate_timer_in_slot(self.coordinator.data, self._slot)
         if timer is None:
             raise HomeAssistantError("This climate timer slot is empty. Use the set_climate_timer action to add one.")
         await self.coordinator.async_set_climate_timer(replace(timer, activated=activated))
