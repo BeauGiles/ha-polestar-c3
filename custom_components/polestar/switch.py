@@ -18,9 +18,12 @@ from dataclasses import replace
 from .const import DOMAIN
 from .coordinator import PolestarCoordinator, PolestarVehicleData
 from .entity import OptimisticStateMixin, PolestarEntity, async_filter_supported_entities
+from .timer_slot import ClimateTimerSlotEntity
 from .utils import (
     charge_timer_active,
     climate_timer_in_slot,
+    climate_timer_label,
+    climate_timer_name,
     climate_attributes,
     precleaning_attributes,
     serialize_parking_climate_timer,
@@ -163,12 +166,12 @@ class PolestarSwitch(OptimisticStateMixin, PolestarEntity, SwitchEntity):
             raise
 
 
-class PolestarClimateTimerSwitch(PolestarEntity, SwitchEntity):
+class PolestarClimateTimerSwitch(ClimateTimerSlotEntity, PolestarEntity, SwitchEntity):
     """One parking climate timer slot: on while its timer is switched on, as in the app's timer list.
 
-    Turning it on or off resends the timer with only that changed. Unknown while the slot is empty (the
-    set_climate_timer action or the slot's calendar fills it). Only with the Climate timers option on; a slot that
-    held a timer when the integration started is on by default.
+    Named after its timer ("Climate 07:00 Mon–Fri") and hidden while the slot is empty. Turning it on or off resends
+    the timer with only that changed. Unknown while the slot is empty (the set_climate_timer action or the slot's
+    calendar fills it). Only with the Climate timers option on.
     """
 
     _attr_icon = "mdi:timer-cog-outline"
@@ -177,13 +180,13 @@ class PolestarClimateTimerSwitch(PolestarEntity, SwitchEntity):
         super().__init__(coordinator)
         self._slot = slot
         self.required_fetch = f"climate_timer_slot_{slot + 1}"
-        if getattr(self._vehicle, "max_climate_timers", None) == 1:
-            self._attr_translation_key = "climate_timer_single"
-        else:
-            self._attr_translation_key = "climate_timer"
-            self._attr_translation_placeholders = {"number": str(slot + 1)}
+        self._max_timers = getattr(self._vehicle, "max_climate_timers", None)
+        self._slot_object_id = climate_timer_label(slot, self._max_timers, "Climate timer")
+        self._attr_translation_key = "climate_timer_single" if self._max_timers == 1 else "climate_timer"
         self._attr_unique_id = f"{self._vehicle.vin}_climate_timer_{slot + 1}"
-        self._attr_entity_registry_enabled_default = climate_timer_in_slot(coordinator.data, slot) is not None
+
+    def _slot_name(self) -> str:
+        return climate_timer_name(climate_timer_in_slot(self.coordinator.data, self._slot), self._slot, self._max_timers)
 
     @property
     def is_on(self) -> bool | None:
