@@ -198,26 +198,19 @@ cancel_ota:
           integration: polestar
 
 delete_climate_timer:
-  fields:
-    vin:
-      selector:
-        text:
-    entity_id:
-      selector:
-        entity:
-          integration: polestar
-    timer_id:
-      selector:
-        text:
+  target:
+    entity:
+      integration: polestar
+      domain:
+        - switch
+        - calendar
 
 set_climate_timer:
+  target:
+    entity:
+      integration: polestar
+      domain: switch
   fields:
-    entity_id:
-      required: true
-      selector:
-        entity:
-          integration: polestar
-          domain: switch
     ready_at:
       required: true
       selector:

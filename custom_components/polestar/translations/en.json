@@ -795,5 +795,33 @@
         "name": "Software update"
       }
     }
+  },
+  "services": {
+    "delete_climate_timer": {
+      "name": "Delete climate timer",
+      "description": "Deletes the parking climate timer in the targeted slot. Target a Climate timer switch or timer calendar."
+    },
+    "set_climate_timer": {
+      "name": "Set climate timer",
+      "description": "Creates or replaces the parking climate timer in the targeted slot. Target a Climate timer switch.",
+      "fields": {
+        "ready_at": {
+          "name": "Ready at",
+          "description": "When the car should be ready."
+        },
+        "weekdays": {
+          "name": "Days",
+          "description": "Days the timer runs on, e.g. monday, friday. Without repeat it runs once, on the next of these days."
+        },
+        "repeat": {
+          "name": "Repeat weekly",
+          "description": "Run every week on these days. Off runs it once."
+        },
+        "activated": {
+          "name": "Switched on",
+          "description": "Whether the timer is on. Default on."
+        }
+      }
+    }
   }
 }
