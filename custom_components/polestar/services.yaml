@@ -209,3 +209,37 @@ delete_climate_timer:
     timer_id:
       selector:
         text:
+
+set_climate_timer:
+  fields:
+    entity_id:
+      required: true
+      selector:
+        entity:
+          integration: polestar
+          domain: switch
+    ready_at:
+      required: true
+      selector:
+        time:
+    weekdays:
+      required: true
+      selector:
+        select:
+          multiple: true
+          options:
+            - monday
+            - tuesday
+            - wednesday
+            - thursday
+            - friday
+            - saturday
+            - sunday
+    repeat:
+      default: false
+      selector:
+        boolean:
+    activated:
+      default: true
+      selector:
+        boolean:

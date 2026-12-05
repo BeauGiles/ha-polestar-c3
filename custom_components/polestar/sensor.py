@@ -76,6 +76,8 @@ from .utils import (
     enum_name,
     enum_options,
     serialize_charge_location,
+    next_climate_timer,
+    serialize_parking_climate_timer,
 )
 
 _LOGGER = logging.getLogger(__name__)
@@ -708,6 +710,9 @@ async def async_setup_entry(
             info_entities.append(PolestarCarImagesSensor(coordinator, data.get("api")))
         async_add_entities(info_entities)
         async_add_entities([PolestarLocationAddress(coordinator)])
+        async_add_entities(
+            async_filter_supported_entities(hass, coordinator, "sensor", [PolestarNextClimateTimerSensor(coordinator)])
+        )
 
 
 class PolestarSensor(PolestarEntity, SensorEntity):
@@ -1082,3 +1087,36 @@ class PolestarLocationAddress(PolestarEntity, SensorEntity):
         self._last_key, self._cached = key, text
         self._cached_attrs = {**details, "display_name": reply.get("display_name")}
         self.async_write_ha_state()
+
+
+class PolestarNextClimateTimerSensor(PolestarEntity, SensorEntity):
+    """When a switched-on climate timer next has the car ready, as the app's climate tile shows. Unknown when none is.
+
+    Worked out at each update, so it moves on to the following timer within a poll of one passing. Only with the
+    Climate timers option on.
+    """
+
+    _attr_translation_key = "next_climate_timer"
+    _attr_icon = "mdi:timer-outline"
+    _attr_device_class = SensorDeviceClass.TIMESTAMP
+    required_fetch = "climate_timers"
+
+    def __init__(self, coordinator) -> None:
+        super().__init__(coordinator)
+        self._attr_unique_id = f"{self._vehicle.vin}_next_climate_timer"
+
+    def _next(self):
+        timers = self.coordinator.data.climate_timers if self.coordinator.data else []
+        return next_climate_timer(timers, dt_util.now(), dt_util.DEFAULT_TIME_ZONE)
+
+    @property
+    def native_value(self):
+        found = self._next()
+        return found[0] if found else None
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any]:
+        found = self._next()
+        if found is None:
+            return {}
+        return {"slot": found[1].index + 1, **serialize_parking_climate_timer(found[1])}

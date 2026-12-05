@@ -25,11 +25,12 @@ from .coordinator import PolestarCoordinator
 from .entity import PolestarEntity, async_filter_supported_entities
 from polestar_api.models.common import Weekday
 from polestar_api.models.parking_climate_timer import ParkingClimateTimer
-from .utils import climate_timer_label, serialize_parking_climate_timer
+from .utils import climate_timer_in_slot, climate_timer_label, serialize_parking_climate_timer
 
 PARALLEL_UPDATES = 1
 
-_CALENDAR_SLOTS = (0, 1, 2)
+# Slots past what the car allows, and all of them with the Climate timers option off, are hidden (required_fetch).
+_CALENDAR_SLOTS = range(8)
 _WEEKDAY_RRULE = {
     Weekday.MONDAY: "MO",
     Weekday.TUESDAY: "TU",
@@ -57,15 +58,16 @@ async def async_setup_entry(
 class PolestarParkingClimateTimerCalendar(PolestarEntity, CalendarEntity):
     """Calendar entity representing one parking climate timer slot."""
 
-    # Timers are set up once and rarely looked at, so they live under Configuration and are off until wanted.
+    # Timers are set up once and rarely looked at, so they live under Configuration (the switches turn them on and off).
     _attr_entity_category = EntityCategory.CONFIG
-    _attr_entity_registry_enabled_default = False
 
     def __init__(self, coordinator: PolestarCoordinator, slot: int) -> None:
         super().__init__(coordinator)
         self._slot = slot
         self.required_fetch = f"climate_timer_slot_{slot + 1}"
         self._max_timers = getattr(self._vehicle, "max_climate_timers", None)
+        # A slot that held a timer when the integration started is on by default; empty ones are there to add one.
+        self._attr_entity_registry_enabled_default = climate_timer_in_slot(coordinator.data, slot) is not None
         self._attr_name = climate_timer_label(slot, self._max_timers, "Parking climate timer")
         self._attr_unique_id = f"{self._vehicle.vin}_parking_climate_timer_{slot + 1}"
         self._attr_supported_features = (

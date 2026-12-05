@@ -25,6 +25,7 @@ DEFAULT_ACTIVE_INTERVAL = 120  # seconds between full polls while charging, driv
 CONF_ACTIVE_INTERVAL = "active_interval"
 CONF_LIVE_UPDATES = "live_updates"  # options: keep update streams open (default on)
 CONF_SETTINGS_INTERVAL = "settings_interval"  # options: minutes between charge/timer settings reads while parked
+CONF_CLIMATE_TIMERS = "climate_timers"  # options: parking climate timers (opt in, default off)
 DEFAULT_SETTINGS_MINUTES = 30
 POST_TRIP_SECONDS = 300  # keep the active interval this long after driving stops
 STREAM_RETRY_DELAY = 30  # seconds (initial, doubles each retry)
@@ -51,6 +52,7 @@ SERVICE_DELETE_CHARGE_LOCATION = "delete_charge_location"
 SERVICE_SCHEDULE_OTA = "schedule_ota"
 SERVICE_CANCEL_OTA = "cancel_ota"
 SERVICE_DELETE_CLIMATE_TIMER = "delete_climate_timer"
+SERVICE_SET_CLIMATE_TIMER = "set_climate_timer"
 
 ATTR_ENTITY_ID = "entity_id"
 ATTR_VIN = "vin"

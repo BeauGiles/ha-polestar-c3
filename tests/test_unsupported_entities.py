@@ -578,11 +578,11 @@ def test_tailgate_buttons_follow_the_car_flag(monkeypatch):
     assert module.PolestarCoordinator(None, with_power_tailgate, SimpleNamespace(options={})).is_fetch_supported("tailgate_control")
 
 
-def _coordinator_for(module, **flags):
+def _coordinator_for(module, options=None, **flags):
     vehicle = FakeVehicle({})
     for name, value in flags.items():
         setattr(vehicle, name, value)
-    return module.PolestarCoordinator(None, vehicle, SimpleNamespace(options={}))
+    return module.PolestarCoordinator(None, vehicle, SimpleNamespace(options=options or {}))
 
 
 def test_each_capability_the_car_lacks_disables_what_depends_on_it(monkeypatch):
@@ -605,17 +605,70 @@ def test_each_capability_the_car_lacks_disables_what_depends_on_it(monkeypatch):
 def test_climate_timer_slots_beyond_what_the_car_supports_are_disabled(monkeypatch):
     module, _ = _load(monkeypatch, FakeRegistry())
 
-    one = _coordinator_for(module, max_climate_timers=1)
-    none = _coordinator_for(module, max_climate_timers=0)
-    all_three = _coordinator_for(module, max_climate_timers=3)
-    unknown = _coordinator_for(module)
+    on = {"climate_timers": True}
+    one = _coordinator_for(module, on, max_climate_timers=1)
+    none = _coordinator_for(module, on, max_climate_timers=0)
+    eight = _coordinator_for(module, on, max_climate_timers=8)
+    unknown = _coordinator_for(module, on)
 
     assert one.is_fetch_supported("climate_timer_slot_1")
     assert not one.is_fetch_supported("climate_timer_slot_2")
     assert not one.is_fetch_supported("climate_timer_slot_3")
     assert not none.is_fetch_supported("climate_timer_slot_1")
-    assert all(all_three.is_fetch_supported(f"climate_timer_slot_{n}") for n in (1, 2, 3))
+    assert all(eight.is_fetch_supported(f"climate_timer_slot_{n}") for n in range(1, 9))
+    # The record doesn't say: three slots, as before it was read (Volvo C3 does the same).
     assert all(unknown.is_fetch_supported(f"climate_timer_slot_{n}") for n in (1, 2, 3))
+    assert not any(unknown.is_fetch_supported(f"climate_timer_slot_{n}") for n in range(4, 9))
+
+
+def test_a_car_without_climate_timers_gets_none_of_it_even_with_the_option_on(monkeypatch):
+    module, _ = _load(monkeypatch, FakeRegistry())
+
+    none = _coordinator_for(module, {"climate_timers": True}, max_climate_timers=0)
+
+    assert none.has_climate_timers is False and none.climate_timers is False
+    for attr in ("climate_timers", "climate_timer_settings", "climate_timer_slot_1"):
+        assert not none.is_fetch_supported(attr)  # not polled; the switches, calendars and sensor are hidden
+    with pytest.raises(Exception, match="no parking climate timers"):
+        none._require_climate_timers("set")
+    with pytest.raises(Exception, match="Climate timers option"):
+        _coordinator_for(module, max_climate_timers=8)._require_climate_timers("set")
+
+
+def test_climate_timers_are_an_option_that_is_off_by_default(monkeypatch):
+    module, _ = _load(monkeypatch, FakeRegistry())
+
+    off = _coordinator_for(module, max_climate_timers=8)
+    assert off.climate_timers is False
+    for attr in ("climate_timers", "climate_timer_settings", "climate_timer_slot_1", "climate_timer_slot_8"):
+        assert not off.is_fetch_supported(attr)
+    on = _coordinator_for(module, {"climate_timers": True}, max_climate_timers=8)
+    assert on.climate_timers is True
+    assert on.is_fetch_supported("climate_timers") and on.is_fetch_supported("climate_timer_slot_8")
+
+
+@pytest.mark.asyncio
+async def test_climate_timers_are_not_read_while_the_option_is_off(monkeypatch):
+    module, _ = _load(monkeypatch, FakeRegistry())
+    coordinator = _coordinator(module, FakeVehicle({}))
+    coordinator._disabled_fetches = frozenset({"climate_timers", "climate_timer_settings"})
+    previous = module.PolestarVehicleData()
+
+    values, successful = await coordinator._async_fetch_values(("climate_timers", "climate_timer_settings"), previous)
+
+    assert values == {} and successful == 0
+
+
+def test_timer_settings_follow_the_car_record(monkeypatch):
+    module, _ = _load(monkeypatch, FakeRegistry())
+    on = {"climate_timers": True}
+
+    # A Polestar 2 leaves supports_timer_settings unset: no temperature or seat heating entities for timers.
+    assert not _coordinator_for(module, on, supports_climate_timer_settings=False).is_fetch_supported(
+        "climate_timer_settings"
+    )
+    assert _coordinator_for(module, on, supports_climate_timer_settings=True).is_fetch_supported("climate_timer_settings")
+    assert _coordinator_for(module, on).is_fetch_supported("climate_timer_settings")  # record not read: try
 
 
 @pytest.mark.asyncio
@@ -935,3 +988,22 @@ def test_status_words_never_say_undefined(monkeypatch):
     coordinator_module, _ = _load(monkeypatch, FakeRegistry())
     assert coordinator_module._status_words("UNDEFINED") == "the car gave no reason"
     assert coordinator_module._status_words("TIMEOUT") == "timeout"
+
+
+def test_a_timer_the_car_cannot_hold_is_refused_before_sending(monkeypatch):
+    module, _ = _load(monkeypatch, FakeRegistry())
+    from polestar_api.models.common import Weekday
+    from polestar_api.models.parking_climate_timer import ParkingClimateTimer
+
+    once = ParkingClimateTimer(index=0, ready_at_hour=7, weekdays=(Weekday.THURSDAY, Weekday.FRIDAY))
+    weekly = ParkingClimateTimer(index=0, ready_at_hour=7, repeat=True, weekdays=(Weekday.MONDAY,))
+    p2 = _coordinator_for(module, supports_repeated_climate_timers=True, supports_one_off_climate_timers=True)
+    p2.check_climate_timer_allowed(once)
+    p2.check_climate_timer_allowed(weekly)
+    _coordinator_for(module).check_climate_timer_allowed(once)  # record not read: allowed
+    with pytest.raises(Exception, match="repeating"):
+        _coordinator_for(module, supports_repeated_climate_timers=False).check_climate_timer_allowed(weekly)
+    with pytest.raises(Exception, match="only allows repeating"):
+        _coordinator_for(module, supports_one_off_climate_timers=False).check_climate_timer_allowed(once)
+    with pytest.raises(Exception, match="at least one day"):
+        p2.check_climate_timer_allowed(ParkingClimateTimer(index=0, ready_at_hour=7))

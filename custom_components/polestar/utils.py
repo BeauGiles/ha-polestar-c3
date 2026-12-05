@@ -5,7 +5,7 @@ from __future__ import annotations
 import html
 import re
 import time
-from datetime import UTC, datetime, time as dt_time
+from datetime import UTC, datetime, time as dt_time, timedelta, tzinfo
 from enum import IntEnum
 from typing import Any
 
@@ -128,6 +128,7 @@ def serialize_parking_climate_timer(timer: ParkingClimateTimer) -> dict[str, Any
         "activated": timer.activated,
         "repeat": timer.repeat,
         "weekdays": serialize_weekdays(timer.weekdays),
+        "sync_status": timer.sync_status,
     }
 
 
@@ -789,3 +790,43 @@ def release_notes(text: str | None) -> str | None:
     lines = [line.strip() for line in out.splitlines()]
     out = re.sub(r"\n{3,}", "\n\n", "\n".join(lines)).strip()
     return out or None
+
+
+def next_climate_timer(
+    timers: list[ParkingClimateTimer], now: datetime, tz: tzinfo
+) -> tuple[datetime, ParkingClimateTimer] | None:
+    """The switched-on timer that next has the car ready, and when (a timer without days runs every day)."""
+    best: tuple[datetime, ParkingClimateTimer] | None = None
+    start = now.astimezone(tz)
+    for timer in timers:
+        if not timer.activated:
+            continue
+        days = {int(day) - 1 for day in timer.weekdays if int(day) > 0}
+        at = dt_time(hour=timer.ready_at_hour, minute=timer.ready_at_minute, tzinfo=tz)
+        for offset in range(8):
+            day = start.date() + timedelta(days=offset)
+            when = datetime.combine(day, at)
+            if (days and day.weekday() not in days) or when < start:
+                continue
+            if best is None or when < best[0]:
+                best = (when, timer)
+            break
+    return best
+
+
+def parse_weekdays(names: list[str]) -> tuple[Weekday, ...]:
+    """Weekdays from names (``monday``, ``mon``, ``MO``), for the set_climate_timer action."""
+    codes = ("MO", "TU", "WE", "TH", "FR", "SA", "SU")
+    days: set[int] = set()
+    for name in names:
+        key = str(name).strip().upper()[:2]
+        if key not in codes:
+            raise ValueError(f"Unknown day: {name}")
+        days.add(codes.index(key) + 1)
+    return tuple(Weekday(day) for day in sorted(days))
+
+
+def climate_timer_in_slot(data: Any, slot: int) -> ParkingClimateTimer | None:
+    """The timer whose index is ``slot`` (0-based) in coordinator data, if any."""
+    timers = getattr(data, "climate_timers", None) or []
+    return next((timer for timer in timers if timer.index == slot), None)

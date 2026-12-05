@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+from dataclasses import replace
 from typing import TYPE_CHECKING
 
 from .. import grpc as grpc_call
@@ -92,7 +93,7 @@ def _merge_timers_response(data: bytes) -> list[ParkingClimateTimer]:
             merged[timer.timer_id] = timer
 
     for payload in _as_list(raw.get("pending_timers")):
-        timer = _decode_timer(payload)
+        timer = replace(_decode_timer(payload), sync_status="pending")
         if timer.timer_id and timer.timer_id not in deleted_ids:
             merged[timer.timer_id] = timer
 

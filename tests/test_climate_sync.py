@@ -380,3 +380,34 @@ def test_schedule_sync_attributes(utils):
     assert utils.updated_at_attributes(0) == {}
     assert utils.updated_at_attributes(1795823305727, "mapp")["changed_by"] == "mapp"
     assert utils.sync_attributes(ChronosMetadata(source="car")) == {"changed_by": "car"}
+
+
+def test_next_climate_timer_is_the_earliest_switched_on_one(utils):
+    from datetime import datetime, timedelta, timezone
+
+    from polestar_api.models.common import Weekday
+    from polestar_api.models.parking_climate_timer import ParkingClimateTimer
+
+    tz = timezone(timedelta(hours=11))
+    timers = [
+        ParkingClimateTimer(timer_id="a", index=0, ready_at_hour=22, activated=True, repeat=True,
+                            weekdays=(Weekday.THURSDAY, Weekday.FRIDAY)),
+        ParkingClimateTimer(timer_id="b", index=1, ready_at_hour=5, ready_at_minute=25, weekdays=(Weekday.THURSDAY,)),
+        ParkingClimateTimer(timer_id="c", index=2, ready_at_hour=7, activated=True, weekdays=(Weekday.FRIDAY,)),
+    ]
+    thursday_noon = datetime(2026, 12, 3, 12, 0, tzinfo=tz)
+    when, timer = utils.next_climate_timer(timers, thursday_noon, tz)
+    assert (when.strftime("%a %H:%M"), timer.timer_id) == ("Thu 22:00", "a")
+    when, timer = utils.next_climate_timer(timers, thursday_noon.replace(hour=23), tz)
+    assert (when.strftime("%a %H:%M"), timer.timer_id) == ("Fri 07:00", "c")
+    assert utils.next_climate_timer([], thursday_noon, tz) is None
+    assert utils.climate_timer_in_slot(types.SimpleNamespace(climate_timers=timers), 2).timer_id == "c"
+    assert utils.climate_timer_in_slot(None, 0) is None
+
+
+def test_set_climate_timer_reads_day_names(utils):
+    from polestar_api.models.common import Weekday
+
+    assert utils.parse_weekdays(["friday", "Mon", "TH", "monday"]) == (Weekday.MONDAY, Weekday.THURSDAY, Weekday.FRIDAY)
+    with pytest.raises(ValueError):
+        utils.parse_weekdays(["funday"])
