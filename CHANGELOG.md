@@ -6,6 +6,8 @@ Dates are 2026.
 
 ## Unreleased
 
+## 0.6.11b10 (5 December)
+
 ### Changed
 
 - The `set_climate_timer` and `delete_climate_timer` actions take the Climate timer switch as a target, as in Volvo C3, and have names and descriptions in **Developer tools → Actions** and the automation editor. `delete_climate_timer` also takes a timer calendar. Existing automations that give `entity_id` (or `vin` and `timer_id`) under `data` keep working.
