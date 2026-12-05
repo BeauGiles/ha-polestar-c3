@@ -6,6 +6,19 @@ Dates are 2026.
 
 ## Unreleased
 
+### Added
+
+- **Climate timers option** (off by default, under Configure). It turns on everything for the parking climate timers; with it off the timers are not read at all (one request fewer every 5 to 30 minutes). If a timer calendar was enabled before this version, the option is turned on for you, so nothing disappears. Matches Volvo C3 0.5.17.
+- **Climate timer switches**, one per slot: turn a timer on or off without deleting it, as the app's timer list does. Attributes give the ready time, days, repeat and `sync_status` (`synced`, or `pending` until the car has the change).
+- **Next climate timer** sensor: when a switched-on timer next has the car ready, with that timer's details as attributes.
+- **`set_climate_timer` action**, targeting a Climate timer switch. It can set a one-off timer on several days (runs once, on the next of them), which a calendar event can't express. `delete_climate_timer` now also takes a Climate timer switch.
+
+### Changed
+
+- Up to eight timer slots (as many as the car allows; a Polestar 2 allows eight) instead of three, so timers made in the app in slots 4 to 8 show up. Three when the car record doesn't give a number, as before. A slot that holds a timer when the integration starts is enabled by default; empty ones are added disabled.
+- A car whose record says it has no climate timers gets no timer entities or actions and isn't asked for its timers, even with the option on. Before, it was still asked every 5 to 30 minutes.
+- The car record's timer capabilities are now read (repeated and one-off weekday timers, timer settings). Setting a timer the car can't hold is refused before anything is sent, and the timer temperature, seat heating and battery preconditioning entities only appear on cars that say they have timer settings. A Polestar 2 doesn't, so it no longer asks for them once at startup and gets "unimplemented".
+
 ## 0.6.11b5 (1 December)
 
 ### Fixed

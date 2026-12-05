@@ -7,6 +7,7 @@
           "active_interval": "Active poll interval (seconds)",
           "settings_interval": "Settings check interval (minutes)",
           "live_updates": "Live updates",
+          "climate_timers": "Climate timers",
           "registration_plate": "Registration plate (optional)"
         },
         "description": "How often to ask Polestar for updates. Live updates bring most changes as they happen; polling fills in the rest. Idle is used while the car is parked, including while plugged in but not charging. Active is used while it is charging, in use or running its climate, and for 5 minutes after a trip. A command always triggers quick checks for a minute or so.",
@@ -15,6 +16,7 @@
           "active_interval": "Default 120 (2 minutes). Between 30 and 3600. Never slower than the idle interval.",
           "settings_interval": "Default 30. Between 5 and 60. How often the charge and timer settings (target charge level, amp limit, charge timer, climate timers) are read while the car is parked and unplugged; every 5 minutes while it is in use or plugged in. A change made here shows at once; one made in the Polestar app shows within this time.",
           "live_updates": "On by default. Keeps a connection open to Polestar so changes arrive as they happen. A service Polestar doesn't push updates for falls back to polling by itself. Turn off to poll only.",
+          "climate_timers": "Read and set the car's parking climate timers: adds a switch per timer slot to turn each timer on or off, a calendar per slot, a Next climate timer sensor and the set_climate_timer action. Off by default. Temperature and seat heating for timers are only shown on cars that let you change them.",
           "registration_plate": "Shown in the device name. Only needed when Polestar does not supply the plate for your account, for example a secondary or guest login. Leave blank to use the plate Polestar reports."
         },
         "title": "Polestar C3 options"
@@ -276,9 +278,15 @@
           "failed": "Failed"
         },
         "state_attributes": {
-          "command": { "name": "Command" },
-          "message": { "name": "Reason" },
-          "at": { "name": "Sent at" }
+          "command": {
+            "name": "Command"
+          },
+          "message": {
+            "name": "Reason"
+          },
+          "at": {
+            "name": "Sent at"
+          }
         }
       },
       "air_purification_last_cycle": {
@@ -533,6 +541,9 @@
       },
       "avg_speed_auto": {
         "name": "Average speed (auto)"
+      },
+      "next_climate_timer": {
+        "name": "Next climate timer"
       }
     },
     "switch": {
@@ -547,6 +558,12 @@
       },
       "climate": {
         "name": "Climate"
+      },
+      "climate_timer": {
+        "name": "Climate timer {number}"
+      },
+      "climate_timer_single": {
+        "name": "Climate timer"
       }
     },
     "time": {

@@ -9,13 +9,23 @@ from typing import Any
 from homeassistant.components.switch import SwitchEntity, SwitchEntityDescription
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
+from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers.entity import EntityCategory
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
+
+from dataclasses import replace
 
 from .const import DOMAIN
 from .coordinator import PolestarCoordinator, PolestarVehicleData
 from .entity import OptimisticStateMixin, PolestarEntity, async_filter_supported_entities
-from .utils import charge_timer_active, climate_attributes, precleaning_attributes, sync_attributes
+from .utils import (
+    charge_timer_active,
+    climate_timer_in_slot,
+    climate_attributes,
+    precleaning_attributes,
+    serialize_parking_climate_timer,
+    sync_attributes,
+)
 
 PARALLEL_UPDATES = 1
 
@@ -88,7 +98,9 @@ async def async_setup_entry(
     """Set up Polestar switches."""
     data = hass.data[DOMAIN][entry.entry_id]
     for coordinator in data["coordinators"].values():
-        entities = [PolestarSwitch(coordinator, desc) for desc in SWITCHES]
+        entities: list[PolestarEntity] = [PolestarSwitch(coordinator, desc) for desc in SWITCHES]
+        # One per timer slot; slots past what the car allows, and all with the Climate timers option off, are hidden.
+        entities.extend(PolestarClimateTimerSwitch(coordinator, slot) for slot in range(8))
         async_add_entities(async_filter_supported_entities(hass, coordinator, "switch", entities))
 
 
@@ -149,3 +161,50 @@ class PolestarSwitch(OptimisticStateMixin, PolestarEntity, SwitchEntity):
         except Exception:
             self._clear_optimistic()
             raise
+
+
+class PolestarClimateTimerSwitch(PolestarEntity, SwitchEntity):
+    """One parking climate timer slot: on while its timer is switched on, as in the app's timer list.
+
+    Turning it on or off resends the timer with only that changed. Unknown while the slot is empty (the
+    set_climate_timer action or the slot's calendar fills it). Only with the Climate timers option on; a slot that
+    held a timer when the integration started is on by default.
+    """
+
+    _attr_icon = "mdi:timer-cog-outline"
+
+    def __init__(self, coordinator: PolestarCoordinator, slot: int) -> None:
+        super().__init__(coordinator)
+        self._slot = slot
+        self.required_fetch = f"climate_timer_slot_{slot + 1}"
+        if getattr(self._vehicle, "max_climate_timers", None) == 1:
+            self._attr_translation_key = "climate_timer_single"
+        else:
+            self._attr_translation_key = "climate_timer"
+            self._attr_translation_placeholders = {"number": str(slot + 1)}
+        self._attr_unique_id = f"{self._vehicle.vin}_climate_timer_{slot + 1}"
+        self._attr_entity_registry_enabled_default = climate_timer_in_slot(coordinator.data, slot) is not None
+
+    @property
+    def is_on(self) -> bool | None:
+        timer = self.climate_timer_in_slot(self.coordinator.data, self._slot)
+        return None if timer is None else timer.activated
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any]:
+        timer = self.climate_timer_in_slot(self.coordinator.data, self._slot)
+        if timer is None:
+            return {"slot": self._slot + 1, "empty": True}
+        return {"slot": self._slot + 1, "empty": False, **serialize_parking_climate_timer(timer)}
+
+    async def async_turn_on(self, **kwargs: Any) -> None:
+        await self._set_activated(True)
+
+    async def async_turn_off(self, **kwargs: Any) -> None:
+        await self._set_activated(False)
+
+    async def _set_activated(self, activated: bool) -> None:
+        timer = self.climate_timer_in_slot(self.coordinator.data, self._slot)
+        if timer is None:
+            raise HomeAssistantError("This climate timer slot is empty. Use the set_climate_timer action to add one.")
+        await self.coordinator.async_set_climate_timer(replace(timer, activated=activated))

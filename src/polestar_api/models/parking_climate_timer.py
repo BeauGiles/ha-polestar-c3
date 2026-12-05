@@ -45,3 +45,5 @@ class ParkingClimateTimer:
     activated: bool = False
     repeat: bool = False
     weekdays: tuple[Weekday, ...] = ()
+    # "pending" while the backend holds a change the car doesn't have yet (the app shows a sync icon), else "synced".
+    sync_status: str = "synced"

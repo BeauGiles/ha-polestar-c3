@@ -23,11 +23,14 @@ from .const import (
     SERVICE_DELETE_CLIMATE_TIMER,
     SERVICE_SCHEDULE_OTA,
     SERVICE_SET_CHARGE_TIMER,
+    SERVICE_SET_CLIMATE_TIMER,
     SERVICE_START_CLIMATE,
     SERVICE_UPDATE_CHARGE_LOCATION,
 )
 from .coordinator import PolestarCoordinator
 from polestar_api.models.climatization import HeatingIntensity
+from polestar_api.models.parking_climate_timer import ParkingClimateTimer
+from .utils import parse_weekdays
 
 _TARGET_SCHEMA = {
     vol.Exclusive(ATTR_VIN, "target"): cv.string,
@@ -102,6 +105,15 @@ SERVICE_SCHEMAS: dict[str, vol.Schema] = {
             vol.Optional(ATTR_TIMER_ID): cv.string,
         }
     ),
+    SERVICE_SET_CLIMATE_TIMER: vol.Schema(
+        {
+            vol.Required(ATTR_ENTITY_ID): cv.entity_ids,
+            vol.Required("ready_at"): cv.time,
+            vol.Required("weekdays"): vol.All(cv.ensure_list, [cv.string]),
+            vol.Optional("repeat", default=False): cv.boolean,
+            vol.Optional("activated", default=True): cv.boolean,
+        }
+    ),
 }
 
 
@@ -169,6 +181,12 @@ def async_register_services(hass: HomeAssistant) -> None:
         SERVICE_DELETE_CLIMATE_TIMER,
         bind(_async_handle_delete_climate_timer),
         schema=SERVICE_SCHEMAS[SERVICE_DELETE_CLIMATE_TIMER],
+    )
+    hass.services.async_register(
+        DOMAIN,
+        SERVICE_SET_CLIMATE_TIMER,
+        bind(_async_handle_set_climate_timer),
+        schema=SERVICE_SCHEMAS[SERVICE_SET_CLIMATE_TIMER],
     )
 
 
@@ -240,19 +258,24 @@ def _resolve_coordinator(hass: HomeAssistant, data: dict[str, Any]) -> PolestarC
     raise ServiceValidationError("Either vin or entity_id must be provided")
 
 
-def _timer_id_from_entity_id(hass: HomeAssistant, coordinator: PolestarCoordinator, entity_id: str) -> str | None:
-    """Resolve a parking climate timer id from a calendar entity id."""
+def _slot_from_entity_id(hass: HomeAssistant, coordinator: PolestarCoordinator, entity_id: str) -> int | None:
+    """The 0-based timer slot of a Climate timer switch or Parking climate timer calendar."""
     entity_entry = er.async_get(hass).async_get(entity_id)
     if entity_entry is None:
         return None
-
     suffix = entity_entry.unique_id.removeprefix(f"{coordinator.vehicle.vin}_")
-    if not suffix.startswith("parking_climate_timer_"):
+    if not suffix.startswith(("parking_climate_timer_", "climate_timer_")):
+        return None
+    try:
+        return int(suffix.rsplit("_", 1)[1]) - 1
+    except ValueError:
         return None
 
-    try:
-        slot = int(suffix.rsplit("_", 1)[1]) - 1
-    except ValueError:
+
+def _timer_id_from_entity_id(hass: HomeAssistant, coordinator: PolestarCoordinator, entity_id: str) -> str | None:
+    """Resolve a parking climate timer id from a Climate timer switch or a timer calendar."""
+    slot = _slot_from_entity_id(hass, coordinator, entity_id)
+    if slot is None:
         return None
 
     timers = sorted(coordinator.data.climate_timers if coordinator.data else [], key=lambda timer: timer.index)
@@ -349,5 +372,34 @@ async def _async_handle_delete_climate_timer(hass: HomeAssistant, call: ServiceC
     if timer_id is None and entity_id is not None:
         timer_id = _timer_id_from_entity_id(hass, coordinator, entity_id)
     if timer_id is None:
-        raise HomeAssistantError("timer_id is required unless entity_id targets a Polestar parking climate timer calendar")
+        raise HomeAssistantError(
+            "timer_id is required unless entity_id targets a Polestar Climate timer switch or timer calendar"
+        )
     await coordinator.async_delete_climate_timer(timer_id)
+
+
+async def _async_handle_set_climate_timer(hass: HomeAssistant, call: ServiceCall) -> None:
+    """Create or replace the timer in the slot of the targeted Climate timer switch (or timer calendar)."""
+    data = _normalise_service_data(call)
+    coordinator = _resolve_coordinator(hass, data)
+    entity_id = _resolve_entity_id(data.get(ATTR_ENTITY_ID))
+    slot = _slot_from_entity_id(hass, coordinator, entity_id) if entity_id else None
+    if slot is None:
+        raise ServiceValidationError("Target a Polestar Climate timer switch (it names the timer slot)")
+    try:
+        weekdays = parse_weekdays(data["weekdays"])
+    except ValueError as err:
+        raise ServiceValidationError(str(err)) from err
+    current = coordinator.climate_timer_in_slot(slot)
+    ready_at = data["ready_at"]
+    await coordinator.async_set_climate_timer(
+        ParkingClimateTimer(
+            timer_id=current.timer_id if current else "",
+            index=slot,
+            ready_at_hour=ready_at.hour,
+            ready_at_minute=ready_at.minute,
+            activated=data["activated"],
+            repeat=data["repeat"],
+            weekdays=weekdays,
+        )
+    )

@@ -164,8 +164,26 @@ class ChargingCapabilities(ProtoMessage, schema={
 
 
 @dataclass(frozen=True)
-class ParkingClimatizationTimers(ProtoMessage, schema={7: "max_number"}):
+class ParkingClimatizationTimers(ProtoMessage, schema={
+    1: "supports_date_timers",
+    2: "supports_repeated_weekday_timers",
+    3: "supports_24h_timers",
+    5: "supports_timer_settings",
+    7: "max_number",
+    8: "supports_unrepeated_weekday_timers",
+}):
+    """Which parking climate timers the car takes (mdapi ParkingClimatizationTimers, from the Volvo app's proto).
+
+    A Polestar 2 and an XC40 (Dec 2026): 8 timers, repeated and one-off weekday timers, no date or 24 h timers and
+    no timer settings (temperature, seat heating), matching the Volvo car record's camelCase flags.
+    """
+
+    supports_date_timers: bool = False
+    supports_repeated_weekday_timers: bool = False
+    supports_24h_timers: bool = False
+    supports_timer_settings: bool = False
     max_number: int = 0
+    supports_unrepeated_weekday_timers: bool = False
 
 
 @dataclass(frozen=True)

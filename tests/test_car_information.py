@@ -517,3 +517,24 @@ async def test_fields_nothing_names_are_kept_for_diagnostics(monkeypatch):
 
     assert unknown_fields(vehicle.car_record.car.charging) == {"unknown_43": 3, "unknown_44": 1}
     assert "unknown_43" not in repr(vehicle.car_capabilities)  # the Vehicle info attributes stay as they were
+
+
+@pytest.mark.asyncio
+async def test_climate_timer_capabilities_are_read(monkeypatch):
+    # A Polestar 2 (Dec 2026): 8 timers, repeated (2) and one-off (8) weekday timers, timer settings (5) unset.
+    timers = encode({"repeated": (2, "bool"), "max": (7, "int32"), "one_off": (8, "bool")},
+                    {"repeated": True, "max": 8, "one_off": True})
+    vehicle = _vehicle(monkeypatch, _response(_capable_car(climate=encode_message(13, timers))))
+
+    await vehicle.async_load_car_information()
+
+    assert vehicle.max_climate_timers == 8
+    assert vehicle.supports_repeated_climate_timers is True
+    assert vehicle.supports_one_off_climate_timers is True
+    assert vehicle.supports_climate_timer_settings is False
+
+    settings = encode({"settings": (5, "bool"), "max": (7, "int32")}, {"settings": True, "max": 2})
+    vehicle = _vehicle(monkeypatch, _response(_capable_car(climate=encode_message(13, settings))))
+    await vehicle.async_load_car_information()
+    assert vehicle.supports_climate_timer_settings is True
+    assert vehicle.supports_repeated_climate_timers is False

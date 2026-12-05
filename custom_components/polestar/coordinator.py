@@ -51,6 +51,7 @@ from polestar_api.models.weather import WeatherReport
 
 from .const import (
     CONF_ACTIVE_INTERVAL,
+    CONF_CLIMATE_TIMERS,
     CONF_LIVE_UPDATES,
     CONF_SETTINGS_INTERVAL,
     DEFAULT_SETTINGS_MINUTES,
@@ -67,6 +68,7 @@ from .const import (
 )
 from .utils import (
     RateLimit,
+    climate_timer_in_slot,
     car_awake,
     command_blocker,
     in_use,
@@ -156,6 +158,7 @@ _EARLY_STOP_WATCH = 90.0
 
 # Vehicle attribute (False means the car says it lacks the feature) -> names entities depend on.
 _CAPABILITY_FETCHES: tuple[tuple[str, tuple[str, ...]], ...] = (
+    ("supports_climate_timer_settings", ("climate_timer_settings",)),
     ("supports_charge_locations", ("charge_locations", "current_charge_location")),
     ("supports_window_control", ("window_control",)),
     ("supports_tailgate_control", ("tailgate_control",)),
@@ -179,7 +182,14 @@ _CAPABILITY_FETCHES: tuple[tuple[str, tuple[str, ...]], ...] = (
     ("supports_honk_and_flash", ("honk_flash_button",)),
     ("reports_light_warnings", ("light_warnings",)),
 )
-_CLIMATE_TIMER_SLOTS = 3
+# One calendar and switch per timer the car allows, at most eight (the app's limit too).
+_CLIMATE_TIMER_SLOTS = 8
+# Slots offered when the car record doesn't give a number.
+_DEFAULT_CLIMATE_TIMER_SLOTS = 3
+# Everything the Climate timers option (off by default) turns on: not read, and its entities hidden, while it's off.
+_CLIMATE_TIMER_FETCHES = frozenset(
+    {"climate_timers", "climate_timer_settings", *(f"climate_timer_slot_{slot}" for slot in range(1, _CLIMATE_TIMER_SLOTS + 1))}
+)
 
 # Attributes whose entities are disabled when the first poll succeeds but returns no data at all.
 # Charge locations are per-location charge settings; a car with none saved (the Polestar 2 has no such feature in
@@ -377,6 +387,11 @@ def _attr_default(attr: str) -> Any:
 class PolestarCoordinator(DataUpdateCoordinator[PolestarVehicleData]):
     """Coordinator that polls all vehicle data concurrently."""
 
+    # Set from the options in __init__; class defaults keep a coordinator built without it (tests) on the safe side.
+    climate_timers: bool = False
+    has_climate_timers: bool = True
+    _disabled_fetches: frozenset[str] = frozenset()
+
     def __init__(
         self,
         hass: HomeAssistant,
@@ -403,6 +418,9 @@ class PolestarCoordinator(DataUpdateCoordinator[PolestarVehicleData]):
         self._live_updates = bool(entry.options.get(CONF_LIVE_UPDATES, True))
         # Settings check interval: charge and timer settings while parked and unplugged.
         self._settings_seconds = 60.0 * float(entry.options.get(CONF_SETTINGS_INTERVAL, DEFAULT_SETTINGS_MINUTES))
+        # Climate timers option (off by default): with it off the timers aren't read and their entities are hidden.
+        self.climate_timers = bool(entry.options.get(CONF_CLIMATE_TIMERS, False))
+        self._disabled_fetches: frozenset[str] = frozenset() if self.climate_timers else _CLIMATE_TIMER_FETCHES
         self._post_trip_until = 0.0
         self._was_driving = False
         self._car_record_read_at = time.monotonic()  # read at setup, before the coordinator exists
@@ -435,11 +453,17 @@ class PolestarCoordinator(DataUpdateCoordinator[PolestarVehicleData]):
             if getattr(vehicle, flag, None) is False:
                 _LOGGER.info("Vehicle %s does not support %s", vehicle.vin, ", ".join(names))
                 self._unsupported_fetches.update(names)
+        # Timer slots: as many as the car record allows (up to eight), three when it doesn't say (as before it
+        # was read; Volvo C3 does the same). A car with no timers gets none of it, option or not, and isn't asked.
         max_timers = getattr(vehicle, "max_climate_timers", None)
-        if isinstance(max_timers, int):
-            self._unsupported_fetches.update(
-                f"climate_timer_slot_{slot}" for slot in range(max_timers + 1, _CLIMATE_TIMER_SLOTS + 1)
-            )
+        slots = max_timers if isinstance(max_timers, int) else _DEFAULT_CLIMATE_TIMER_SLOTS
+        self.has_climate_timers = slots > 0
+        if not self.has_climate_timers:
+            self.climate_timers = False
+            self._disabled_fetches = _CLIMATE_TIMER_FETCHES
+        self._unsupported_fetches.update(
+            f"climate_timer_slot_{slot}" for slot in range(slots + 1, _CLIMATE_TIMER_SLOTS + 1)
+        )
         self._empty_fetches: set[str] = set()
         # Attributes whose last fetch failed: warned about once, so a stalled sensor is not silent.
         self._failing_fetches: set[str] = set()
@@ -655,7 +679,11 @@ class PolestarCoordinator(DataUpdateCoordinator[PolestarVehicleData]):
 
     def is_fetch_supported(self, attr: str) -> bool:
         """Return whether the car supports the data behind a coordinator attribute."""
-        return attr not in self._unsupported_fetches and attr not in self._no_data_fetches
+        return (
+            attr not in self._unsupported_fetches
+            and attr not in self._no_data_fetches
+            and attr not in self._disabled_fetches
+        )
 
     def _record_no_data_fetches(self) -> None:
         """After the first poll, remember attributes the car answered with no data at all."""
@@ -707,7 +735,7 @@ class PolestarCoordinator(DataUpdateCoordinator[PolestarVehicleData]):
         probe_unsupported: bool = True,
     ) -> tuple[dict[str, Any], int]:
         """Fetch a subset of vehicle attributes concurrently."""
-        requested = tuple(dict.fromkeys(attrs))
+        requested = tuple(a for a in dict.fromkeys(attrs) if a not in self._disabled_fetches)
         values: dict[str, Any] = {}
         if probe_unsupported:
             attr_names = requested
@@ -1882,11 +1910,33 @@ class PolestarCoordinator(DataUpdateCoordinator[PolestarVehicleData]):
 
     async def async_delete_climate_timer(self, timer_id: str) -> None:
         """Delete a parking climate timer."""
+        self._require_climate_timers("change")
         await self.vehicle.delete_climate_timer(timer_id)
         self._schedule_background_refresh("climate_timers")
 
+    def climate_timer_in_slot(self, slot: int) -> ParkingClimateTimer | None:
+        """The timer whose index is ``slot`` (0-based), if any."""
+        return climate_timer_in_slot(self.data, slot)
+
+    def _require_climate_timers(self, verb: str) -> None:
+        if not self.has_climate_timers:
+            raise HomeAssistantError("This car has no parking climate timers")
+        if not self.climate_timers:
+            raise HomeAssistantError(f"Turn on the Climate timers option (Configure) to {verb} climate timers")
+
+    def check_climate_timer_allowed(self, timer: ParkingClimateTimer) -> None:
+        """Raise when the car's record says it can't hold this timer (unknown = allowed)."""
+        if not timer.weekdays:
+            raise HomeAssistantError("A climate timer needs at least one day")
+        if timer.repeat and getattr(self.vehicle, "supports_repeated_climate_timers", None) is False:
+            raise HomeAssistantError("This car doesn't allow repeating climate timers")
+        if not timer.repeat and getattr(self.vehicle, "supports_one_off_climate_timers", None) is False:
+            raise HomeAssistantError("This car only allows repeating climate timers")
+
     async def async_set_climate_timer(self, timer: ParkingClimateTimer) -> int:
         """Create or update a parking climate timer."""
+        self._require_climate_timers("set")
+        self.check_climate_timer_allowed(timer)
         status = await self.vehicle.set_climate_timer(timer)
         self._schedule_background_refresh("climate_timers")
         return status

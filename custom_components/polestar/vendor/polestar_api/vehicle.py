@@ -170,6 +170,10 @@ class Vehicle:
         self.reports_avg_consumption_since_charge: bool | None = None
         self.supports_rear_seat_heating: bool | None = None
         self.max_climate_timers: int | None = None
+        # From the car record's timer capabilities; None until read (or when the record has none), so allowed.
+        self.supports_repeated_climate_timers: bool | None = None
+        self.supports_one_off_climate_timers: bool | None = None
+        self.supports_climate_timer_settings: bool | None = None
         self.steering_wheel_heat_levels: int | None = None
         # The car's type code from the car record ("534" = Polestar 2, "536" = XC40 / EX40). None until it's read.
         self.vehicle_type_code: str | None = None
@@ -242,6 +246,10 @@ class Vehicle:
             self.supports_rear_seat_heating = bool(car.parking_climatization.supports_rear_seats_settings)
             timers = car.parking_climatization.timers
             self.max_climate_timers = timers.max_number if timers is not None else 0
+            if timers is not None:
+                self.supports_repeated_climate_timers = bool(timers.supports_repeated_weekday_timers)
+                self.supports_one_off_climate_timers = bool(timers.supports_unrepeated_weekday_timers)
+                self.supports_climate_timer_settings = bool(timers.supports_timer_settings)
             self.climate_max_runtime_minutes = car.parking_climatization.max_runtime or None
             self.steering_wheel_heat_levels = car.parking_climatization.steering_wheel_setting_levels or None
         if car is not None and car.locks is not None:

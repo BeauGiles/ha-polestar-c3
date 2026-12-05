@@ -18,6 +18,7 @@ from .utils import entry_title
 from .const import (
     CONF_DEMO,
     CONF_ACTIVE_INTERVAL,
+    CONF_CLIMATE_TIMERS,
     CONF_LIVE_UPDATES,
     CONF_SETTINGS_INTERVAL,
     DEFAULT_SETTINGS_MINUTES,
@@ -123,6 +124,9 @@ class PolestarOptionsFlow(OptionsFlow):
                     ): vol.All(int, vol.Range(min=5, max=60)),
                     vol.Optional(
                         CONF_LIVE_UPDATES, default=self.config_entry.options.get(CONF_LIVE_UPDATES, True)
+                    ): bool,
+                    vol.Optional(
+                        CONF_CLIMATE_TIMERS, default=self.config_entry.options.get(CONF_CLIMATE_TIMERS, False)
                     ): bool,
                     vol.Optional(
                         CONF_REGISTRATION_PLATE, description={"suggested_value": current_plate}

@@ -21,9 +21,10 @@ from homeassistant.const import CONF_EMAIL, CONF_PASSWORD  # noqa: E402
 from homeassistant.core import HomeAssistant  # noqa: E402
 from homeassistant.exceptions import ConfigEntryAuthFailed, ConfigEntryNotReady  # noqa: E402
 from homeassistant.helpers import config_validation as cv  # noqa: E402
+from homeassistant.helpers import entity_registry as er  # noqa: E402
 from homeassistant.helpers.typing import ConfigType  # noqa: E402
 
-from .const import CONF_DEMO, CONF_VIN, DOMAIN, PLATFORMS  # noqa: E402
+from .const import CONF_CLIMATE_TIMERS, CONF_DEMO, CONF_VIN, DOMAIN, PLATFORMS  # noqa: E402
 from .coordinator import PolestarCoordinator  # noqa: E402
 from .demo import DemoVehicle  # noqa: E402
 from polestar_api import PolestarApi, Vehicle  # noqa: E402
@@ -49,6 +50,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     """Set up Polestar from a config entry."""
     # Chronos requests carry the owner's time zone; take Home Assistant's, not the operating system's.
     set_utc_offset_provider(local_utc_offset_minutes)
+    _migrate_climate_timers_option(hass, entry)
     if entry.data.get(CONF_DEMO):
         return await _async_setup_demo(hass, entry)
 
@@ -139,6 +141,19 @@ def _async_remove_replaced_entities(hass: HomeAssistant, vin: str) -> None:
             if entity_id:
                 registry.async_remove(entity_id)
                 _LOGGER.info("Removed replaced entity %s", entity_id)
+
+
+def _migrate_climate_timers_option(hass: HomeAssistant, entry: ConfigEntry) -> None:
+    """Climate timers became an option (off by default) in 0.6.12. Keep them on for anyone using a timer calendar."""
+    if CONF_CLIMATE_TIMERS in entry.options:
+        return
+    in_use = any(
+        "_parking_climate_timer_" in e.unique_id and e.disabled_by is None
+        for e in er.async_entries_for_config_entry(er.async_get(hass), entry.entry_id)
+    )
+    hass.config_entries.async_update_entry(entry, options={**entry.options, CONF_CLIMATE_TIMERS: in_use})
+    if in_use:
+        _LOGGER.info("Climate timers are now an option; left on because a timer calendar is in use")
 
 
 async def _async_options_updated(hass: HomeAssistant, entry: ConfigEntry) -> None:

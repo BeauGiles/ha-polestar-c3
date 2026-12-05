@@ -99,6 +99,9 @@ def _load_calendar(monkeypatch):
     )
     _stub_module(monkeypatch, f"{package_name}.utils", serialize_parking_climate_timer=lambda timer: {},
         climate_timer_label=lambda *args, **kwargs: "Departure",
+        climate_timer_in_slot=lambda data, slot: next(
+            (t for t in (getattr(data, "climate_timers", None) or []) if t.index == slot), None
+        ),
     )
 
     spec = importlib.util.spec_from_file_location(f"{package_name}.calendar", component_dir / "calendar.py")

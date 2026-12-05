@@ -37,7 +37,9 @@ class FakeHass:
     def __init__(self) -> None:
         self.data: dict[str, object] = {}
         self.http = SimpleNamespace(async_register_static_paths=self._async_noop)
-        self.config_entries = SimpleNamespace(async_forward_entry_setups=self._async_noop)
+        self.config_entries = SimpleNamespace(
+            async_forward_entry_setups=self._async_noop, async_update_entry=lambda entry, **kwargs: None
+        )
 
     async def _async_noop(self, *args, **kwargs) -> None:
         return None
@@ -100,6 +102,7 @@ def _load_component(monkeypatch):
         monkeypatch,
         "homeassistant.helpers.entity_registry",
         async_get=lambda hass: types.SimpleNamespace(async_get_entity_id=lambda *a: None, async_remove=lambda e: None),
+        async_entries_for_config_entry=lambda registry, entry_id: [],
     )
     _stub_module(
         monkeypatch,
@@ -116,6 +119,7 @@ def _load_component(monkeypatch):
     _stub_module(
         monkeypatch,
         f"{package_name}.const",
+        CONF_CLIMATE_TIMERS="climate_timers",
         CONF_DEMO="demo",
         CONF_VIN="vin",
         DOMAIN="polestar",

@@ -37,3 +37,23 @@ def test_chronos_requests_carry_the_provided_time_zone():
         assert decode(request["time_zone"], {1: ("offset", "int32")}) == {"offset": -300}
     finally:
         chronos.set_utc_offset_provider(None)
+
+
+def test_a_pending_change_is_marked_until_the_car_has_it():
+    from polestar_api.codec import encode_message
+    from polestar_api.services.parking_climate_timer import _encode_timer, _merge_timers_response
+    from polestar_api.models.common import Weekday
+    from polestar_api.models.parking_climate_timer import ParkingClimateTimer
+
+    synced = ParkingClimateTimer(timer_id="a", index=0, ready_at_hour=22, activated=True, repeat=True,
+                                 weekdays=(Weekday.THURSDAY, Weekday.FRIDAY))
+    changed = ParkingClimateTimer(timer_id="a", index=0, ready_at_hour=6, activated=True, repeat=True,
+                                  weekdays=(Weekday.THURSDAY,))
+    other = ParkingClimateTimer(timer_id="b", index=1, ready_at_hour=5, ready_at_minute=25, weekdays=(Weekday.THURSDAY,))
+    reply = encode_message(3, _encode_timer(synced)) + encode_message(3, _encode_timer(other)) + encode_message(
+        4, _encode_timer(changed)
+    )
+
+    timers = _merge_timers_response(reply)
+
+    assert [(t.timer_id, t.ready_at_hour, t.sync_status) for t in timers] == [("a", 6, "pending"), ("b", 5, "synced")]
