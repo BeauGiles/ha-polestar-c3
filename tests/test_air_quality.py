@@ -221,11 +221,13 @@ def test_weather_condition_state(monkeypatch):
     assert utils.weather_condition(None) is None
 
 
-def test_weather_condition_icons(monkeypatch):
-    from .test_icons import _load_utils
+def test_weather_condition_icons_in_icons_json():
+    import json
 
-    icon = _load_utils(monkeypatch).weather_condition_icon
-    assert [icon(s) for s in ("cloudy", "partly_cloudy", "sunny", "rainy", "snowy", None)] == [
-        "mdi:weather-cloudy", "mdi:weather-partly-cloudy", "mdi:weather-sunny", "mdi:weather-rainy",
-        "mdi:weather-snowy", "mdi:weather-partly-cloudy",
-    ]
+    icons = json.loads((Path(__file__).parents[1] / "custom_components/polestar/icons.json").read_text())
+    weather = icons["entity"]["sensor"]["weather_condition"]
+    assert weather["default"] == "mdi:weather-partly-cloudy"
+    assert weather["state"] == {
+        "cloudy": "mdi:weather-cloudy", "partly_cloudy": "mdi:weather-partly-cloudy", "sunny": "mdi:weather-sunny",
+        "rainy": "mdi:weather-rainy", "snowy": "mdi:weather-snowy",
+    }
