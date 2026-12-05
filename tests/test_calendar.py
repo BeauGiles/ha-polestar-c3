@@ -97,8 +97,10 @@ def _load_calendar(monkeypatch):
     _stub_module(monkeypatch, f"{package_name}.entity", PolestarEntity=FakeEntity,
         async_filter_supported_entities=lambda *args, **kwargs: [],
     )
+    _stub_module(monkeypatch, f"{package_name}.timer_slot", ClimateTimerSlotEntity=type("ClimateTimerSlotEntity", (), {}))
     _stub_module(monkeypatch, f"{package_name}.utils", serialize_parking_climate_timer=lambda timer: {},
         climate_timer_label=lambda *args, **kwargs: "Departure",
+        climate_timer_name=lambda *args, **kwargs: "Climate 06:00 Thu",
         climate_timer_in_slot=lambda data, slot: next(
             (t for t in (getattr(data, "climate_timers", None) or []) if t.index == slot), None
         ),

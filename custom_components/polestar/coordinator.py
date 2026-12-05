@@ -1914,6 +1914,10 @@ class PolestarCoordinator(DataUpdateCoordinator[PolestarVehicleData]):
         await self.vehicle.delete_climate_timer(timer_id)
         self._schedule_background_refresh("climate_timers")
 
+    def has_read(self, attr: str) -> bool:
+        """Whether ``attr`` has been read from the car since the integration started."""
+        return attr in self._fetch_times()
+
     def climate_timer_in_slot(self, slot: int) -> ParkingClimateTimer | None:
         """The timer whose index is ``slot`` (0-based), if any."""
         return climate_timer_in_slot(self.data, slot)

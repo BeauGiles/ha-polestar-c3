@@ -227,6 +227,45 @@ def climate_timer_label(slot: int, max_timers: int | None, prefix: str) -> str:
     return prefix if max_timers == 1 else f"{prefix} {slot + 1}"
 
 
+_DAY_NAMES = ("Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun")
+
+
+def climate_timer_days(weekdays: Any) -> str:
+    """Days the way the app lists them: "Every day", "Mon–Fri", "Sat–Sun", "Mon, Wed, Fri"."""
+    days = sorted({int(getattr(day, "value", day)) for day in weekdays or ()} & set(range(1, 8)))
+    if len(days) == 7:
+        return "Every day"
+    runs: list[list[int]] = []
+    for day in days:
+        if runs and runs[-1][-1] == day - 1:
+            runs[-1].append(day)
+        else:
+            runs.append([day])
+    parts: list[str] = []
+    for run in runs:
+        if len(run) >= 3 or run == [6, 7]:
+            parts.append(f"{_DAY_NAMES[run[0] - 1]}–{_DAY_NAMES[run[-1] - 1]}")
+        else:
+            parts.extend(_DAY_NAMES[day - 1] for day in run)
+    return ", ".join(parts)
+
+
+def climate_timer_name(
+    timer: ParkingClimateTimer | None,
+    slot: int,
+    max_timers: int | None,
+    prefix: str = "Climate",
+    empty: str = "Climate timer",
+) -> str:
+    """Name a slot after its timer ("Climate 07:00 Mon–Fri", "Climate 16:00 Sun (once)"), or "Climate timer 3 (empty)"."""
+    if timer is None:
+        return f"{climate_timer_label(slot, max_timers, empty)} (empty)"
+    name = f"{prefix} {timer.ready_at_hour:02d}:{timer.ready_at_minute:02d}"
+    if days := climate_timer_days(timer.weekdays):
+        name += f" {days}"
+    return name if timer.repeat else f"{name} (once)"
+
+
 _CLIMATE_ACTIONS = {
     "heating": "heating",
     "cooling": "cooling",

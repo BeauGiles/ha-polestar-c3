@@ -23,9 +23,10 @@ from homeassistant.util import dt as dt_util
 from .const import DOMAIN
 from .coordinator import PolestarCoordinator
 from .entity import PolestarEntity, async_filter_supported_entities
+from .timer_slot import ClimateTimerSlotEntity
 from polestar_api.models.common import Weekday
 from polestar_api.models.parking_climate_timer import ParkingClimateTimer
-from .utils import climate_timer_in_slot, climate_timer_label, serialize_parking_climate_timer
+from .utils import climate_timer_label, climate_timer_name, serialize_parking_climate_timer
 
 PARALLEL_UPDATES = 1
 
@@ -55,8 +56,8 @@ async def async_setup_entry(
         async_add_entities(async_filter_supported_entities(hass, coordinator, "calendar", entities))
 
 
-class PolestarParkingClimateTimerCalendar(PolestarEntity, CalendarEntity):
-    """Calendar entity representing one parking climate timer slot."""
+class PolestarParkingClimateTimerCalendar(ClimateTimerSlotEntity, PolestarEntity, CalendarEntity):
+    """Calendar entity representing one parking climate timer slot, named after its timer."""
 
     # Timers are set up once and rarely looked at, so they live under Configuration (the switches turn them on and off).
     _attr_entity_category = EntityCategory.CONFIG
@@ -66,9 +67,7 @@ class PolestarParkingClimateTimerCalendar(PolestarEntity, CalendarEntity):
         self._slot = slot
         self.required_fetch = f"climate_timer_slot_{slot + 1}"
         self._max_timers = getattr(self._vehicle, "max_climate_timers", None)
-        # A slot that held a timer when the integration started is on by default; empty ones are there to add one.
-        self._attr_entity_registry_enabled_default = climate_timer_in_slot(coordinator.data, slot) is not None
-        self._attr_name = climate_timer_label(slot, self._max_timers, "Parking climate timer")
+        self._slot_object_id = climate_timer_label(slot, self._max_timers, "Parking climate timer")
         self._attr_unique_id = f"{self._vehicle.vin}_parking_climate_timer_{slot + 1}"
         self._attr_supported_features = (
             CalendarEntityFeature.CREATE_EVENT
@@ -84,6 +83,9 @@ class PolestarParkingClimateTimerCalendar(PolestarEntity, CalendarEntity):
             if timer.index == self._slot:
                 return timer
         return None
+
+    def _slot_name(self) -> str:
+        return climate_timer_name(self.timer, self._slot, self._max_timers, "Climate calendar", "Climate calendar")
 
     @property
     def available(self) -> bool:
@@ -176,7 +178,7 @@ class PolestarParkingClimateTimerCalendar(PolestarEntity, CalendarEntity):
             if event_start >= start_date:
                 events.append(
                     CalendarEvent(
-                        summary=climate_timer_label(self._slot, self._max_timers, "Timer"),
+                        summary=climate_timer_name(timer, self._slot, self._max_timers),
                         start=event_start,
                         end=event_start + timedelta(minutes=1),
                         uid=timer.timer_id,
