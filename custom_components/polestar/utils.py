@@ -380,6 +380,14 @@ def sync_attributes(metadata: Any) -> dict[str, Any]:
 WEATHER_CONDITIONS = {1: "Cloudy", 2: "Partly cloudy", 3: "Sunny", 4: "Rainy", 5: "Snowy"}
 # The same codes as enum sensor states (0 not sent, 6 unknown: no state).
 WEATHER_CONDITION_OPTIONS = {1: "cloudy", 2: "partly_cloudy", 3: "sunny", 4: "rainy", 5: "snowy"}
+# Icon for each weather condition state, as the card shows it.
+WEATHER_CONDITION_ICONS = {
+    "cloudy": "mdi:weather-cloudy",
+    "partly_cloudy": "mdi:weather-partly-cloudy",
+    "sunny": "mdi:weather-sunny",
+    "rainy": "mdi:weather-rainy",
+    "snowy": "mdi:weather-snowy",
+}
 
 
 def weather_condition(weather: Any) -> str | None:
@@ -388,6 +396,10 @@ def weather_condition(weather: Any) -> str | None:
     if isinstance(code, bool) or not isinstance(code, int):
         return None
     return WEATHER_CONDITION_OPTIONS.get(code)
+
+
+def weather_condition_icon(state: str | None) -> str:
+    return WEATHER_CONDITION_ICONS.get(state or "", "mdi:weather-partly-cloudy")
 
 
 def weather_attributes(weather: Any) -> dict[str, Any]:

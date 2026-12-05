@@ -219,3 +219,13 @@ def test_weather_condition_state(monkeypatch):
     assert utils.weather_condition(SimpleNamespace(condition_code=0)) is None
     assert utils.weather_condition(SimpleNamespace(condition_code=6)) is None
     assert utils.weather_condition(None) is None
+
+
+def test_weather_condition_icons(monkeypatch):
+    from .test_icons import _load_utils
+
+    icon = _load_utils(monkeypatch).weather_condition_icon
+    assert [icon(s) for s in ("cloudy", "partly_cloudy", "sunny", "rainy", "snowy", None)] == [
+        "mdi:weather-cloudy", "mdi:weather-partly-cloudy", "mdi:weather-sunny", "mdi:weather-rainy",
+        "mdi:weather-snowy", "mdi:weather-partly-cloudy",
+    ]

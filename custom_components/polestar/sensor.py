@@ -72,6 +72,7 @@ from .utils import (
     flatten_attributes,
     weather_attributes,
     weather_condition,
+    weather_condition_icon,
     WEATHER_CONDITION_OPTIONS,
     reports_cold_battery,
     unavailable_reason_state,
@@ -186,6 +187,8 @@ class PolestarSensorDescription(SensorEntityDescription):
     fetch_attr: str | None = None
     required_data: Callable[[PolestarVehicleData], bool] | None = None
     requires_combustion_engine: bool = False
+    # Icon from the state, e.g. one per weather condition.
+    icon_fn: Callable[[StateType | None], str] | None = None
 
 
 def _charging_error_attributes(errors: Any) -> dict[str, Any]:
@@ -475,10 +478,10 @@ SENSORS: tuple[PolestarSensorDescription, ...] = (
     PolestarSensorDescription(
         key="weather_condition",
         translation_key="weather_condition",
-        icon="mdi:weather-partly-cloudy",
         device_class=SensorDeviceClass.ENUM,
         options=list(WEATHER_CONDITION_OPTIONS.values()),
         value_fn=lambda d: weather_condition(d.weather),
+        icon_fn=weather_condition_icon,
     ),
     PolestarSensorDescription(
         key="fl_tyre_pressure",
@@ -765,6 +768,12 @@ class PolestarSensor(PolestarEntity, SensorEntity):
         if self.entity_description.key == "software_version" and self.coordinator.installed_version_cache:
             return self.coordinator.installed_version_cache  # the installed version, from the car record
         return _safe(self.entity_description.value_fn, self.coordinator.data)
+
+    @property
+    def icon(self) -> str | None:
+        if self.entity_description.icon_fn is not None:
+            return self.entity_description.icon_fn(self.native_value)
+        return super().icon
 
     @property
     def extra_state_attributes(self) -> dict[str, Any]:
