@@ -674,6 +674,8 @@ def light_attributes(health: Any) -> dict[str, str]:
             continue  # "any" is a summary of left and right; any_light_failure counts it
         name = f"{position} {_NESTED_LIGHT_LABELS[prefix]}".strip().replace(" ", "_")
         state = enum_name(getattr(nested, field, None))
+        if state is None and name not in out:
+            continue  # the car doesn't report this light: don't list it as unknown
         value = "ok" if state == "no_warning" else "unknown" if state is None else state
         # A failure from either list wins; the other list only fills in lights the first one doesn't report.
         if out.get(name) in (None, "unknown") or value == "failure":
