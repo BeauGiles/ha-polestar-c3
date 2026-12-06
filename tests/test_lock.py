@@ -47,12 +47,13 @@ def _load_lock(monkeypatch, timers: Timers):
     return module
 
 
-def _lock(module, *, locked: bool, fail: bool = False):
+def _lock(module, *, locked: bool | None, fail: bool = False):
     exterior = SimpleNamespace(is_locked=locked)
 
     async def run_command(command, **kwargs):
         if fail:
             raise RuntimeError("command failed")
+        coordinator.sent.append(kwargs["error_message"])
         return await command()
 
     async def noop():
@@ -63,6 +64,9 @@ def _lock(module, *, locked: bool, fail: bool = False):
         data=SimpleNamespace(exterior=exterior),
         async_run_command=run_command,
         async_refresh_exterior_after_command=lambda: None,
+        skip_in_state=lambda what, state: coordinator.skipped.append((what, state)),
+        sent=[],
+        skipped=[],
     )
     entity = module.PolestarLock(coordinator)
     entity.hass = object()
@@ -131,7 +135,7 @@ async def test_failed_command_clears_pending_state(monkeypatch):
 
 
 @pytest.mark.asyncio
-async def test_no_pending_state_when_already_in_target_state(monkeypatch):
+async def test_nothing_sent_when_already_in_target_state(monkeypatch):
     timers = Timers()
     module = _load_lock(monkeypatch, timers)
     entity, _ = _lock(module, locked=False)
@@ -140,6 +144,24 @@ async def test_no_pending_state_when_already_in_target_state(monkeypatch):
 
     assert entity.is_unlocking is False
     assert timers.scheduled == []
+    assert entity.coordinator.sent == []
+    assert entity.coordinator.skipped == [("Unlock command failed", "unlocked")]
+
+    entity, _ = _lock(module, locked=True)
+    await entity.async_lock()
+    assert entity.coordinator.sent == []
+    assert entity.coordinator.skipped == [("Lock command failed", "locked")]
+
+
+@pytest.mark.asyncio
+async def test_sent_when_the_lock_state_is_unknown(monkeypatch):
+    module = _load_lock(monkeypatch, Timers())
+    entity, _ = _lock(module, locked=None)
+
+    await entity.async_lock()
+    await entity.async_unlock()
+
+    assert entity.coordinator.sent == ["Lock command failed", "Unlock command failed"]
 
 
 @pytest.mark.asyncio
@@ -179,6 +201,7 @@ def _tailgate(module, lock_status, *, fail: bool = False):
         async_run_command=run_command,
         async_unlock_trunk=unlock_trunk,
         async_refresh_exterior_after_command=lambda: None,
+        skip_in_state=lambda what, state: calls.setdefault("skipped", []).append(state),
     )
     entity = module.PolestarTailgateLock(coordinator)
     entity.hass = object()
@@ -247,3 +270,17 @@ async def test_a_failed_trunk_unlock_clears_the_pending_state(monkeypatch):
         await entity.async_unlock()
 
     assert entity.is_unlocking is False
+
+
+@pytest.mark.asyncio
+async def test_tailgate_commands_skip_when_the_boot_is_already_there(monkeypatch):
+    from polestar_api.models.exterior import LockStatus
+
+    module = _load_lock(monkeypatch, Timers())
+    entity, _, calls = _tailgate(module, LockStatus.UNLOCKED)
+    await entity.async_unlock()
+    assert calls == {"unlock_trunk": 0, "lock": 0, "skipped": ["unlocked"]}
+
+    entity, _, calls = _tailgate(module, LockStatus.LOCKED)
+    await entity.async_lock()
+    assert calls == {"unlock_trunk": 0, "lock": 0, "skipped": ["locked"]}

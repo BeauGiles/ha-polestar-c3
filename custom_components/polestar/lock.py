@@ -14,6 +14,7 @@ from homeassistant.helpers.event import async_call_later
 from polestar_api.models.exterior import LockStatus
 
 from .const import DOMAIN
+from .coordinator import COMMAND_SKIPPED
 from .entity import PolestarEntity
 
 PARALLEL_UPDATES = 1
@@ -99,9 +100,12 @@ class PolestarLock(PolestarEntity, LockEntity):
         return None
 
     async def async_lock(self, **kwargs: Any) -> None:
+        if self.is_locked is True:
+            self.coordinator.skip_in_state("Lock command failed", "locked")
+            return
         self._start_pending(True)
         try:
-            await self.coordinator.async_run_command(
+            response = await self.coordinator.async_run_command(
                 self._vehicle.lock,
                 error_message="Lock command failed",
                 capability="lock",
@@ -110,14 +114,19 @@ class PolestarLock(PolestarEntity, LockEntity):
             self._clear_pending()
             self.async_write_ha_state()
             raise
+        if response is COMMAND_SKIPPED:
+            return
         # Fallback refresh in background — exterior stream will usually
         # push the update before this fires.
         self.coordinator.async_refresh_exterior_after_command()
 
     async def async_unlock(self, **kwargs: Any) -> None:
+        if self.is_locked is False:
+            self.coordinator.skip_in_state("Unlock command failed", "unlocked")
+            return
         self._start_pending(False)
         try:
-            await self.coordinator.async_run_command(
+            response = await self.coordinator.async_run_command(
                 self._vehicle.unlock,
                 error_message="Unlock command failed",
                 capability="unlock",
@@ -126,6 +135,8 @@ class PolestarLock(PolestarEntity, LockEntity):
             self._clear_pending()
             self.async_write_ha_state()
             raise
+        if response is COMMAND_SKIPPED:
+            return
         self.coordinator.async_refresh_exterior_after_command()
 
 
@@ -152,6 +163,9 @@ class PolestarTailgateLock(PolestarLock):
         return status.lock_status == LockStatus.LOCKED
 
     async def async_unlock(self, **kwargs: Any) -> None:
+        if self.is_locked is False:
+            self.coordinator.skip_in_state("Unlock trunk command failed", "unlocked")
+            return
         self._start_pending(False)
         try:
             await self.coordinator.async_unlock_trunk()
