@@ -1920,8 +1920,21 @@ class PolestarCoordinator(DataUpdateCoordinator[PolestarVehicleData]):
     async def async_delete_climate_timer(self, timer_id: str) -> None:
         """Delete a parking climate timer."""
         self._require_climate_timers("change")
-        await self.vehicle.delete_climate_timer(timer_id)
+        await self._record_timer_change("Delete climate timer", self.vehicle.delete_climate_timer(timer_id))
         self._schedule_background_refresh("climate_timers")
+
+    async def _record_timer_change(self, name: str, change: Awaitable[int]) -> int:
+        """Send a climate timer change and record it as the last command, as Volvo C3 does.
+
+        The car answers a timer change with a status, not an invocation; a refusal raises.
+        """
+        try:
+            status = await change
+        except Exception as err:
+            self._record_command(name, "failed", str(err) or f"{name} failed")
+            raise
+        self._record_command(name, "success")
+        return status
 
     def has_read(self, attr: str) -> bool:
         """Whether ``attr`` has been read from the car since the integration started."""
@@ -1950,7 +1963,7 @@ class PolestarCoordinator(DataUpdateCoordinator[PolestarVehicleData]):
         """Create or update a parking climate timer."""
         self._require_climate_timers("set")
         self.check_climate_timer_allowed(timer)
-        status = await self.vehicle.set_climate_timer(timer)
+        status = await self._record_timer_change("Set climate timer", self.vehicle.set_climate_timer(timer))
         self._schedule_background_refresh("climate_timers")
         return status
 
