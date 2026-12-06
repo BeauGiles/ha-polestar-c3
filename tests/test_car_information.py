@@ -538,3 +538,29 @@ async def test_climate_timer_capabilities_are_read(monkeypatch):
     await vehicle.async_load_car_information()
     assert vehicle.supports_climate_timer_settings is True
     assert vehicle.supports_repeated_climate_timers is False
+
+
+def test_charging_capabilities_name_the_battery_preconditioning_fields():
+    from polestar_api.models.car_information import ChargingCapabilities
+
+    def varint(n: int) -> bytes:
+        out = bytearray()
+        while True:
+            byte = n & 0x7F
+            n >>= 7
+            out.append(byte | (0x80 if n else 0))
+            if not n:
+                return bytes(out)
+
+    duration = bytes([0x08]) + varint(1800)  # Duration{seconds: 1800}
+    data = (
+        varint(36 << 3) + varint(1)  # supports_automatic_fast_charging_battery_preconditioning
+        + varint(37 << 3) + varint(1)  # supports_remote_manual_fast_charging_battery_preconditioning
+        + varint(41 << 3 | 2) + varint(len(duration)) + duration
+    )
+    charging = ChargingCapabilities.from_bytes(data)
+
+    assert charging.supports_automatic_fast_charging_battery_preconditioning is True
+    assert charging.supports_remote_manual_fast_charging_battery_preconditioning is True
+    assert charging.remote_manual_fast_charging_battery_preconditioning_duration.seconds == 1800
+    assert ChargingCapabilities().supports_remote_manual_fast_charging_battery_preconditioning is False

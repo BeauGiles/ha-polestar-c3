@@ -8,6 +8,7 @@ Dates are 2026.
 
 ### Changed
 
+- The diagnostics download names the car's battery preconditioning flags (`supports_remote_manual_fast_charging_battery_preconditioning`, its session length, and `supports_automatic_fast_charging_battery_preconditioning`) in the car record, so you can see whether the app's manual preconditioning is offered for your car. They were unnamed fields before.
 - **Light status** also reads the car's newer list of lights, the one the app's light warnings view uses. It turns on for a failure in either list, and its attributes add the lights only the newer list has, such as reverse lights, cornering lights, concealable headlamps and the rear fog lights on each side. Cars that send only the older list are unaffected.
 
 ## 0.7.0 (6 December)

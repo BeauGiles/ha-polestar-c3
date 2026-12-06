@@ -7,7 +7,7 @@ from enum import IntEnum
 from typing import Annotated
 
 from ..wire import Float32, ProtoMessage
-from .common import Timestamp
+from .common import Duration, Timestamp
 
 
 class EngineType(IntEnum):
@@ -146,6 +146,9 @@ class ChargingCapabilities(ProtoMessage, schema={
     16: "max_number_of_locations",
     20: "plug_and_charge_pcid",
     29: "supports_plug_and_charge",
+    36: "supports_automatic_fast_charging_battery_preconditioning",
+    37: "supports_remote_manual_fast_charging_battery_preconditioning",
+    41: "remote_manual_fast_charging_battery_preconditioning_duration",
 }):
     """What the car supports for charging.
 
@@ -161,6 +164,11 @@ class ChargingCapabilities(ProtoMessage, schema={
     # Plug & Charge contract certificate ID: only a car set up for Plug & Charge has one.
     plug_and_charge_pcid: str = ""
     supports_plug_and_charge: bool = False
+    # Battery preconditioning for fast charging. Automatic is the climate timer's setting; the app shows its
+    # manual Start button only when the remote flag is set (the car record decides, not the model).
+    supports_automatic_fast_charging_battery_preconditioning: bool = False
+    supports_remote_manual_fast_charging_battery_preconditioning: bool = False
+    remote_manual_fast_charging_battery_preconditioning_duration: Duration | None = None
 
 
 @dataclass(frozen=True)
