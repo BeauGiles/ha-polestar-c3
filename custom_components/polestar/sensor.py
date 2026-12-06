@@ -71,6 +71,7 @@ from .utils import (
     weather_condition,
     WEATHER_CONDITION_OPTIONS,
     reports_cold_battery,
+    reports_discharge_info,
     unavailable_reason_state,
     climate_minutes_remaining,
     CLIMATE_ACTION_OPTIONS,
@@ -203,6 +204,12 @@ def _charging_error_attributes(errors: Any) -> dict[str, Any]:
     return attrs
 
 
+def _discharge_value(data: PolestarVehicleData, field: str) -> float | None:
+    """A value from the battery's discharge info (field 27), or None while the car sends none."""
+    info = getattr(data.battery, "discharge_info", None) if data.battery else None
+    return round(float(getattr(info, field)), 2) if info is not None else None
+
+
 def _dashboard_value(data: PolestarVehicleData, field: str) -> float | None:
     """A reading from the dashboard record, or None when the car sends none (zero means "not sent")."""
     dash = data.dashboard.dashboard_data if data.dashboard else None
@@ -313,6 +320,40 @@ SENSORS: tuple[PolestarSensorDescription, ...] = (
         device_class=SensorDeviceClass.ENUM,
         options=enum_options(ColdBatteryStatus),
         value_fn=lambda d: enum_name(d.battery.cold_battery_status) if d.battery else None,
+    ),
+    # Battery field 27: what a cold battery can give now. Only on cars that send it (see reports_discharge_info).
+    PolestarSensorDescription(
+        key="discharge_energy_available",
+        icon="mdi:battery-snowflake",
+        translation_key="discharge_energy_available",
+        required_data=lambda d: reports_discharge_info(d.battery),
+        device_class=SensorDeviceClass.ENERGY_STORAGE,
+        native_unit_of_measurement=UnitOfEnergy.KILO_WATT_HOUR,
+        state_class=SensorStateClass.MEASUREMENT,
+        suggested_display_precision=1,
+        value_fn=lambda d: _discharge_value(d, "energy_available_kwh"),
+    ),
+    PolestarSensorDescription(
+        key="discharge_energy_increase",
+        icon="mdi:battery-plus-variant",
+        translation_key="discharge_energy_increase",
+        required_data=lambda d: reports_discharge_info(d.battery),
+        device_class=SensorDeviceClass.ENERGY_STORAGE,
+        native_unit_of_measurement=UnitOfEnergy.KILO_WATT_HOUR,
+        state_class=SensorStateClass.MEASUREMENT,
+        suggested_display_precision=1,
+        value_fn=lambda d: _discharge_value(d, "energy_available_increase_kwh"),
+    ),
+    PolestarSensorDescription(
+        key="discharge_power_limit",
+        icon="mdi:speedometer-slow",
+        translation_key="discharge_power_limit",
+        required_data=lambda d: reports_discharge_info(d.battery),
+        device_class=SensorDeviceClass.POWER,
+        native_unit_of_measurement=UnitOfPower.KILO_WATT,
+        state_class=SensorStateClass.MEASUREMENT,
+        suggested_display_precision=0,
+        value_fn=lambda d: _discharge_value(d, "power_limit_kw"),
     ),
     PolestarSensorDescription(
         key="charging_type",

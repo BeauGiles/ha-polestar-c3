@@ -880,6 +880,17 @@ def reports_cold_battery(battery: Any) -> bool:
     return int(getattr(battery, "cold_battery_status", 0)) != 0
 
 
+def reports_discharge_info(battery: Any) -> bool:
+    """Whether the car sends battery field 27 (discharge info: energy available, its increase once warm, power limit).
+
+    No capability flag says so, and neither car tested here sends it (a Polestar 2 and an XC40, December 2026).
+    Unknown until a reading.
+    """
+    if battery is None:
+        return True
+    return getattr(battery, "discharge_info", None) is not None
+
+
 def service_plan_attributes(plan: dict[str, Any] | None) -> dict[str, Any]:
     """Flat attributes for the Service plan sensor: status, the plan's last day, and each product's dates and limit.
 
