@@ -4,7 +4,9 @@ All notable changes to Polestar C3 (domain `polestar`), the Home Assistant integ
 
 Dates are 2026.
 
-## Unreleased
+## 0.7.0b3 (6 December)
+
+Changes since 0.7.0b2.
 
 ### Added
 
