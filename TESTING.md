@@ -12,7 +12,7 @@ These need only an XC40 Recharge or a Polestar 2, and will be ticked off first.
 |---|---|
 | Controls for a car with one climate timer | On a Polestar 4 with the Climate timers option on: set the departure time with no timer, turn repeat weekly on, tap several days quickly, turn repeat off. The app should show the same each time. |
 | A refused timer delete shows an error | Delete a timer calendar event while the car is offline. Home Assistant should show an error, not success. |
-| Climate action and the one-off timer turning off | Run the climate on a warm day and on a cold morning (or let a one-off timer run). Climate action should show Cooling, then Heating, Off once it stops, and the one-off timer's switch should turn off when the climate ends. |
+| Climate action: Heating | Run the climate on a cold morning (or let a timer run). Climate action should show Heating, then Off once it stops. |
 | Time to charge for trip, time to minimum SoC | Plan a trip in the car that needs a charge stop, or set a minimum SoC on a charge location. Note when each sensor gets a value. |
 
 ## Needs other owners
@@ -35,3 +35,4 @@ Features move here, with the car and month, once confirmed. Then their 🧪 come
 - Charging status through a whole charge (no flicker to idle; unplugging and done show at once): Polestar 2, Dec 2026
 - Adding a timer with `set_climate_timer` (targeting the car, first empty slot), changing one with `change_climate_timer` (only the time changes), and the error when all 8 slots are in use: Polestar 2, Dec 2026
 - Replacing a timer switched off in the app (an event in its calendar replaces it and switches it on): Polestar 2, Dec 2026
+- Climate action (Cooling, then Off) and Home Assistant showing a one-off timer switched off soon after its climate ends: Polestar 2, Dec 2026
