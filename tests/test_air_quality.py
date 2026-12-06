@@ -195,6 +195,17 @@ async def test_request_goes_to_the_c3_rest_host(monkeypatch):
 
 
 @pytest.mark.asyncio
+async def test_the_read_is_counted_in_diagnostics(monkeypatch):
+    """6 December: the REST read was missing from api_calls, which only counted gRPC methods."""
+    from polestar_api import grpc
+
+    _fake_http(monkeypatch, 200, LIVE_REPLY, {})
+    before = grpc.CALL_COUNTS["air-quality/current-conditions"]
+    await service.AirQualityServiceClient(_Connection(), "VIN1").get_current()
+    assert grpc.CALL_COUNTS["air-quality/current-conditions"] == before + 1
+
+
+@pytest.mark.asyncio
 async def test_not_offered_marks_the_fetch_unsupported(monkeypatch):
     _fake_http(monkeypatch, 404, None, {})
     with pytest.raises(FeatureNotAvailableError) as err:
