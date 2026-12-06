@@ -6,23 +6,24 @@ Dates are 2026.
 
 ## Unreleased
 
-## 0.7.1b2 (6 December)
+## 0.7.1 (6 December)
 
-### Fixed
-
-- **Location** and **Parked location** no longer get a new last changed time on every update while the car stays put. Triggers and conditions with `for:` on them now hold, and a parked car no longer adds a history row on every update. They still update when the position or zone changes.
-
-## 0.7.1b1 (6 December)
+Everything since 0.7.0, gathered from the 0.7.1 betas. Updating needs nothing: no entity IDs change.
 
 ### Added
 
 - **Battery energy available**, **Battery energy gain when warm** and **Battery discharge power limit** sensors, from the battery's discharge info: how much energy a cold battery can give now, how much more it will once it has warmed up, and its power limit. They are hidden on cars that don't send it (the Polestar 2 and XC40 tested here don't), and come back by themselves if the car starts sending it. Thanks to [Hisingen](https://github.com/NicolasKheirallah/Hisingen) for the units.
+- [Compared to upstream](docs/compared-to-upstream.md): what's different from kildahldev/unofficial-polestar-api 0.4.0-beta.3, and what happens when switching between them.
 
 ### Changed
 
 - The same command is no longer sent twice in quick succession. While a command is on its way, or for 10 seconds after it worked, sending it again (a double tap, or an automation that fires twice) does nothing, unless another command was sent in between. A command that failed can be sent again at once. Settings count as the same command only with the same value.
 - **Lock**, **Boot lock**, **Climate** and **Charging** send nothing when the car already reports the state asked for: lock when locked, unlock when unlocked, climate on while it is starting or running, climate off while it is off (unless it was started from Home Assistant in the last minute), start charging while charging, stop charging while unplugged. When the car's state isn't known, the command is sent as before. Each skipped command is logged at info level.
 - The **12V battery** problem sensor is now called **12V battery status**, so it reads OK when the battery is fine. Existing entity IDs stay the same.
+
+### Fixed
+
+- **Location** and **Parked location** no longer get a new last changed time on every update while the car stays put. Triggers and conditions with `for:` on them now hold, and a parked car no longer adds a history row on every update. They still update when the position or zone changes.
 
 ## 0.7.0 (6 December)
 
