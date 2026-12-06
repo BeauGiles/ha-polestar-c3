@@ -538,3 +538,51 @@ async def test_climate_timer_capabilities_are_read(monkeypatch):
     await vehicle.async_load_car_information()
     assert vehicle.supports_climate_timer_settings is True
     assert vehicle.supports_repeated_climate_timers is False
+
+
+def test_charging_capabilities_name_the_battery_preconditioning_fields():
+    from polestar_api.models.car_information import ChargingCapabilities
+
+    def varint(n: int) -> bytes:
+        out = bytearray()
+        while True:
+            byte = n & 0x7F
+            n >>= 7
+            out.append(byte | (0x80 if n else 0))
+            if not n:
+                return bytes(out)
+
+    duration = bytes([0x08]) + varint(1800)  # Duration{seconds: 1800}
+    data = (
+        varint(36 << 3) + varint(1)  # supports_automatic_fast_charging_battery_preconditioning
+        + varint(37 << 3) + varint(1)  # supports_remote_manual_fast_charging_battery_preconditioning
+        + varint(41 << 3 | 2) + varint(len(duration)) + duration
+    )
+    charging = ChargingCapabilities.from_bytes(data)
+
+    assert charging.supports_automatic_fast_charging_battery_preconditioning is True
+    assert charging.supports_remote_manual_fast_charging_battery_preconditioning is True
+    assert charging.remote_manual_fast_charging_battery_preconditioning_duration.seconds == 1800
+    assert ChargingCapabilities().supports_remote_manual_fast_charging_battery_preconditioning is False
+
+
+def test_car_record_names_the_capability_flags_the_volvo_gateway_shows():
+    from polestar_api.models.car_information import CarDetails, Brand, ChargeTimerType, ChargingCapabilities
+
+    charging = ChargingCapabilities.from_bytes(bytes([15 << 3, 1, 10 << 3, 3]))  # supports_charge_now, charge_timer_type 3
+    assert charging.supports_charge_now is True
+    assert charging.charge_timer_type == ChargeTimerType.LOCATION_BASED
+
+    inner = bytes([1 << 3, 1])  # Notification.supports_unlocked_reminder
+    details = CarDetails.from_bytes(bytes([2 << 3, 2, (51 << 3 | 2) & 0x7F | 0x80, (51 << 3 | 2) >> 7, len(inner)]) + inner)
+    assert details.brand == Brand.POLESTAR
+    assert details.notification.supports_unlocked_reminder is True
+    assert CarDetails().notification is None
+
+
+def test_the_diagnostics_hide_the_identifying_car_record_fields():
+    import importlib.util, pathlib, re
+
+    source = (pathlib.Path(__file__).parents[1] / "custom_components/polestar/diagnostics.py").read_text()
+    for name in ("battery_pack_serial_number", "visual_id", "grid_operator_inverter_number"):
+        assert re.search(rf'^\s+"{name}",$', source, re.M)

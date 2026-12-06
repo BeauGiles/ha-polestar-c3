@@ -8,6 +8,7 @@ Dates are 2026.
 
 ### Changed
 
+- The diagnostics download names the rest of the car record's capability flags, not just the ones the integration uses. That includes whether the app's manual battery preconditioning is offered for your car (`supports_remote_manual_fast_charging_battery_preconditioning`), the charge timer and departure time support, Charge now, notification support, and the infotainment and brand. They showed as `unknown_<number>` before. The battery pack serial number, visual ID and inverter number stay redacted.
 - **Light status** also reads the car's newer list of lights, the one the app's light warnings view uses. It turns on for a failure in either list, and its attributes add the lights only the newer list has, such as reverse lights, cornering lights, concealable headlamps and the rear fog lights on each side. Cars that send only the older list are unaffected.
 
 ## 0.7.0 (6 December)
