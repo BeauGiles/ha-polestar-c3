@@ -102,6 +102,105 @@ class TyrePressureValueStatus(IntEnum):
 
 
 @dataclass(frozen=True)
+class LightWarnings(ProtoMessage, schema={
+    1: "turn_indicator_front_left",
+    2: "turn_indicator_front_right",
+    3: "turn_indicator_rear_left",
+    4: "turn_indicator_rear_right",
+    5: "turn_indicator_left",
+    6: "turn_indicator_right",
+    7: "turn_indicator_side_left",
+    8: "turn_indicator_side_right",
+    9: "low_beam_left",
+    10: "low_beam_right",
+    11: "low_beam_any",
+    12: "high_beam_left",
+    13: "high_beam_right",
+    14: "high_beam_any",
+    15: "fog_light_rear_left",
+    16: "fog_light_rear_right",
+    17: "fog_light_front",
+    18: "fog_light_rear",
+    19: "brake_light_left",
+    20: "brake_light_right",
+    21: "brake_light_center",
+    22: "brake_light_any",
+    23: "position_light_front_left",
+    24: "position_light_front_right",
+    25: "position_light_rear_left",
+    26: "position_light_rear_right",
+    27: "position_light_front",
+    28: "position_light_rear",
+    29: "daytime_running_light_left",
+    30: "daytime_running_light_right",
+    31: "daytime_running_light_any",
+    32: "registration_plate_light",
+    33: "side_marker_light_left",
+    34: "side_marker_light_right",
+    35: "side_marker_light_any",
+    36: "reverse_light_left",
+    37: "reverse_light_right",
+    38: "reverse_light_any",
+    39: "concealable_headlamp_left",
+    40: "concealable_headlamp_right",
+    41: "cornering_light_left",
+    42: "cornering_light_right",
+}):
+    """Health.LightWarnings (field 46): the newer, fuller per-light status the app's light warnings view reads.
+
+    The ``*_any`` values summarise left and right. A Polestar 2 and an XC40 send it next to the older flat
+    ``*_warning`` fields (6 Dec 2026).
+    """
+
+    turn_indicator_front_left: ExteriorLightWarning = ExteriorLightWarning.UNSPECIFIED
+    turn_indicator_front_right: ExteriorLightWarning = ExteriorLightWarning.UNSPECIFIED
+    turn_indicator_rear_left: ExteriorLightWarning = ExteriorLightWarning.UNSPECIFIED
+    turn_indicator_rear_right: ExteriorLightWarning = ExteriorLightWarning.UNSPECIFIED
+    turn_indicator_left: ExteriorLightWarning = ExteriorLightWarning.UNSPECIFIED
+    turn_indicator_right: ExteriorLightWarning = ExteriorLightWarning.UNSPECIFIED
+    turn_indicator_side_left: ExteriorLightWarning = ExteriorLightWarning.UNSPECIFIED
+    turn_indicator_side_right: ExteriorLightWarning = ExteriorLightWarning.UNSPECIFIED
+    low_beam_left: ExteriorLightWarning = ExteriorLightWarning.UNSPECIFIED
+    low_beam_right: ExteriorLightWarning = ExteriorLightWarning.UNSPECIFIED
+    low_beam_any: ExteriorLightWarning = ExteriorLightWarning.UNSPECIFIED
+    high_beam_left: ExteriorLightWarning = ExteriorLightWarning.UNSPECIFIED
+    high_beam_right: ExteriorLightWarning = ExteriorLightWarning.UNSPECIFIED
+    high_beam_any: ExteriorLightWarning = ExteriorLightWarning.UNSPECIFIED
+    fog_light_rear_left: ExteriorLightWarning = ExteriorLightWarning.UNSPECIFIED
+    fog_light_rear_right: ExteriorLightWarning = ExteriorLightWarning.UNSPECIFIED
+    fog_light_front: ExteriorLightWarning = ExteriorLightWarning.UNSPECIFIED
+    fog_light_rear: ExteriorLightWarning = ExteriorLightWarning.UNSPECIFIED
+    brake_light_left: ExteriorLightWarning = ExteriorLightWarning.UNSPECIFIED
+    brake_light_right: ExteriorLightWarning = ExteriorLightWarning.UNSPECIFIED
+    brake_light_center: ExteriorLightWarning = ExteriorLightWarning.UNSPECIFIED
+    brake_light_any: ExteriorLightWarning = ExteriorLightWarning.UNSPECIFIED
+    position_light_front_left: ExteriorLightWarning = ExteriorLightWarning.UNSPECIFIED
+    position_light_front_right: ExteriorLightWarning = ExteriorLightWarning.UNSPECIFIED
+    position_light_rear_left: ExteriorLightWarning = ExteriorLightWarning.UNSPECIFIED
+    position_light_rear_right: ExteriorLightWarning = ExteriorLightWarning.UNSPECIFIED
+    position_light_front: ExteriorLightWarning = ExteriorLightWarning.UNSPECIFIED
+    position_light_rear: ExteriorLightWarning = ExteriorLightWarning.UNSPECIFIED
+    daytime_running_light_left: ExteriorLightWarning = ExteriorLightWarning.UNSPECIFIED
+    daytime_running_light_right: ExteriorLightWarning = ExteriorLightWarning.UNSPECIFIED
+    daytime_running_light_any: ExteriorLightWarning = ExteriorLightWarning.UNSPECIFIED
+    registration_plate_light: ExteriorLightWarning = ExteriorLightWarning.UNSPECIFIED
+    side_marker_light_left: ExteriorLightWarning = ExteriorLightWarning.UNSPECIFIED
+    side_marker_light_right: ExteriorLightWarning = ExteriorLightWarning.UNSPECIFIED
+    side_marker_light_any: ExteriorLightWarning = ExteriorLightWarning.UNSPECIFIED
+    reverse_light_left: ExteriorLightWarning = ExteriorLightWarning.UNSPECIFIED
+    reverse_light_right: ExteriorLightWarning = ExteriorLightWarning.UNSPECIFIED
+    reverse_light_any: ExteriorLightWarning = ExteriorLightWarning.UNSPECIFIED
+    concealable_headlamp_left: ExteriorLightWarning = ExteriorLightWarning.UNSPECIFIED
+    concealable_headlamp_right: ExteriorLightWarning = ExteriorLightWarning.UNSPECIFIED
+    cornering_light_left: ExteriorLightWarning = ExteriorLightWarning.UNSPECIFIED
+    cornering_light_right: ExteriorLightWarning = ExteriorLightWarning.UNSPECIFIED
+
+    @property
+    def any_failure(self) -> bool:
+        return any(getattr(self, name) == ExteriorLightWarning.FAILURE for name in self._schema.values())
+
+
+@dataclass(frozen=True)
 class TyreStatus(ProtoMessage, schema={
     1: "front_left_value_status",
     2: "front_right_value_status",
@@ -187,6 +286,8 @@ class Health(ProtoMessage, schema={
     42: "rear_left_tyre_pressure_kpa",
     43: "front_tyres_reference_pressure_kpa",
     44: "rear_tyres_reference_pressure_kpa",
+    # Per-light status (the newer, fuller list)
+    46: "light_warnings",
     # TPMS status
     47: "tyre_status",
     # High-voltage battery safety (ericyew, from Polestar app 5.15.1)
@@ -246,6 +347,7 @@ class Health(ProtoMessage, schema={
     # Recommended (placard) pressures for the fitted tyres
     front_tyres_reference_pressure_kpa: float = 0.0
     rear_tyres_reference_pressure_kpa: float = 0.0
+    light_warnings: LightWarnings | None = None
     # TPMS status
     tyre_status: TyreStatus | None = None
     # The car omits field 48 when no event is triggered, so it reads False.
@@ -253,6 +355,8 @@ class Health(ProtoMessage, schema={
 
     @property
     def any_light_failure(self) -> bool:
+        if self.light_warnings is not None and self.light_warnings.any_failure:
+            return True
         for name in self._schema.values():
             if name.endswith("_warning") and ("light" in name or "beam" in name or "running" in name or "turn" in name):
                 if getattr(self, name) == ExteriorLightWarning.FAILURE:
