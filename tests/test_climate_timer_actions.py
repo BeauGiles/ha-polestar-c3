@@ -16,7 +16,10 @@ def _block(name: str) -> str:
 
 def test_timer_actions_take_a_target():
     set_block = _block("set_climate_timer")
-    assert set_block.startswith("  target:\n    entity:\n      integration: polestar\n      domain: switch\n  fields:\n")
+    # The car or any of its entities: the action only needs to know which car (it always adds a new timer).
+    assert set_block.startswith(
+        "  target:\n    device:\n      integration: polestar\n    entity:\n      integration: polestar\n  fields:\n"
+    )
     assert "entity_id" not in set_block
     delete_block = _block("delete_climate_timer")
     assert delete_block.startswith("  target:\n") and "- switch" in delete_block and "- calendar" in delete_block

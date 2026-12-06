@@ -207,9 +207,10 @@ delete_climate_timer:
 
 set_climate_timer:
   target:
+    device:
+      integration: polestar
     entity:
       integration: polestar
-      domain: switch
   fields:
     ready_at:
       required: true

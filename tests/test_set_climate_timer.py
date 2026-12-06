@@ -1,0 +1,153 @@
+"""set_climate_timer always adds a new timer, in the car's first empty slot; the target only says which car."""
+
+from __future__ import annotations
+
+import importlib.util
+import sys
+import types
+from datetime import time
+from pathlib import Path
+from types import SimpleNamespace
+
+import pytest
+
+from polestar_api.models.parking_climate_timer import ParkingClimateTimer
+
+from .test_unsupported_entities import FakeRegistry, FakeVehicle, _coordinator, _load
+
+COMPONENT = Path(__file__).parents[1] / "custom_components" / "polestar"
+
+
+class ServiceValidationError(Exception):
+    pass
+
+
+def _stub(monkeypatch, name, **attributes):
+    module = types.ModuleType(name)
+    module.__dict__.update(attributes)
+    monkeypatch.setitem(sys.modules, name, module)
+    return module
+
+
+def _passthrough(*args, **kwargs):
+    return args[0] if args else None
+
+
+def _load_services(monkeypatch, entities, devices):
+    """services.py with Home Assistant and voluptuous stubbed (the tests don't install them)."""
+    _stub(
+        monkeypatch,
+        "voluptuous",
+        Schema=_passthrough, Optional=_passthrough, Required=_passthrough, Exclusive=_passthrough,
+        All=_passthrough, Coerce=_passthrough, Range=_passthrough, In=_passthrough,
+    )
+    cv = _stub(
+        monkeypatch,
+        "homeassistant.helpers.config_validation",
+        string=str, entity_id=str, entity_ids=list, time=time, ensure_list=list, boolean=bool,
+    )
+    er = _stub(monkeypatch, "homeassistant.helpers.entity_registry", async_get=lambda hass: entities)
+    dr = _stub(monkeypatch, "homeassistant.helpers.device_registry", async_get=lambda hass: devices)
+    _stub(monkeypatch, "homeassistant")
+    _stub(monkeypatch, "homeassistant.helpers", config_validation=cv, entity_registry=er, device_registry=dr)
+    _stub(monkeypatch, "homeassistant.const", ATTR_DEVICE_ID="device_id")
+    _stub(monkeypatch, "homeassistant.core", HomeAssistant=object, ServiceCall=object, callback=lambda f: f)
+    _stub(
+        monkeypatch, "homeassistant.exceptions",
+        HomeAssistantError=Exception, ServiceValidationError=ServiceValidationError,
+    )
+    dt = _stub(monkeypatch, "homeassistant.util.dt")
+    _stub(monkeypatch, "homeassistant.util", dt=dt)
+
+    package_name = "_polestar_services_under_test"
+    package = types.ModuleType(package_name)
+    package.__path__ = [str(COMPONENT)]
+    monkeypatch.setitem(sys.modules, package_name, package)
+    _stub(monkeypatch, f"{package_name}.coordinator", PolestarCoordinator=object)
+    for name in ("const", "utils", "services"):
+        spec = importlib.util.spec_from_file_location(f"{package_name}.{name}", COMPONENT / f"{name}.py")
+        module = importlib.util.module_from_spec(spec)
+        monkeypatch.setitem(sys.modules, f"{package_name}.{name}", module)
+        spec.loader.exec_module(module)
+    return module
+
+
+class FakeCar:
+    def __init__(self, vin, free_slot):
+        self.vehicle = SimpleNamespace(vin=vin)
+        self.climate_timer_slots = 8
+        self._free_slot = free_slot
+        self.sent: list[ParkingClimateTimer] = []
+
+    def check_can_add_climate_timer(self):
+        pass
+
+    def first_free_climate_timer_slot(self):
+        return self._free_slot
+
+    async def async_set_climate_timer(self, timer):
+        self.sent.append(timer)
+        return 1
+
+
+def _setup(monkeypatch, free_slot=3):
+    car = FakeCar("VIN1", free_slot)
+    entities = FakeRegistry({
+        "switch.car_climate_timer_1": SimpleNamespace(unique_id="VIN1_climate_timer_1"),
+        "sensor.car_battery": SimpleNamespace(unique_id="VIN1_battery_level"),
+    })
+    devices = SimpleNamespace(
+        async_get=lambda device_id: SimpleNamespace(identifiers={("polestar", "VIN1")}) if device_id == "dev1" else None
+    )
+    services = _load_services(monkeypatch, entities, devices)
+    hass = SimpleNamespace(data={"polestar": {"entry": {"coordinators": {"VIN1": car}}}})
+    return services, hass, car
+
+
+def _call(**data):
+    base = {"ready_at": time(7, 30), "weekdays": ["monday"], "repeat": True, "activated": True}
+    return SimpleNamespace(data={**base, **data}, target=None)
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "target",
+    [{"device_id": ["dev1"]}, {"entity_id": ["switch.car_climate_timer_1"]}, {"entity_id": "sensor.car_battery"},
+     {"vin": "VIN1"}],
+)
+async def test_any_target_on_the_car_adds_a_new_timer_in_the_first_empty_slot(monkeypatch, target):
+    services, hass, car = _setup(monkeypatch)
+    await services._async_handle_set_climate_timer(hass, _call(**target))
+    (timer,) = car.sent
+    assert timer.timer_id == ""  # new, never a replacement of the targeted switch's timer
+    assert timer.index == 3
+    assert (timer.ready_at_hour, timer.ready_at_minute, timer.repeat, timer.activated) == (7, 30, True, True)
+
+
+@pytest.mark.asyncio
+async def test_all_slots_in_use_says_so(monkeypatch):
+    services, hass, car = _setup(monkeypatch, free_slot=None)
+    with pytest.raises(ServiceValidationError, match="All 8 climate timer slots are in use"):
+        await services._async_handle_set_climate_timer(hass, _call(device_id=["dev1"]))
+    assert not car.sent
+
+
+@pytest.mark.asyncio
+async def test_a_device_that_isnt_a_polestar_car_is_refused(monkeypatch):
+    services, hass, _ = _setup(monkeypatch)
+    with pytest.raises(ServiceValidationError):
+        await services._async_handle_set_climate_timer(hass, _call(device_id=["other"]))
+
+
+def test_the_first_free_slot_skips_the_ones_in_use(monkeypatch):
+    module, _ = _load(monkeypatch, FakeRegistry())
+    coordinator = _coordinator(module, FakeVehicle({}))
+    coordinator.climate_timer_slots = 4
+    coordinator.data = module.PolestarVehicleData(
+        climate_timers=[ParkingClimateTimer(timer_id="a", index=0), ParkingClimateTimer(timer_id="b", index=2)]
+    )
+    assert coordinator.first_free_climate_timer_slot() == 1
+    coordinator.data = module.PolestarVehicleData(
+        climate_timers=[ParkingClimateTimer(timer_id=str(i), index=i) for i in range(4)]
+    )
+    assert coordinator.first_free_climate_timer_slot() is None
