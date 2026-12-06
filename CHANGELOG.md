@@ -4,56 +4,17 @@ All notable changes to Polestar C3 (domain `polestar`), the Home Assistant integ
 
 Dates are 2026.
 
-## Unreleased
+## 0.7.0 (6 December)
 
-### Added
-
-- [Live Activities](docs/live-activities.md) for charging and climate (iOS and Android), rewritten with the fixed entity names, a finish time taken from the climate's `ends_at`, and what the climate is doing (cooling, heating or ventilating). It moved from `example-live-activities.md` into `docs`. The hand-built `example-dashboard-cards.md` is gone, since the [Volvo Car Card](https://github.com/BeauGiles/ha-volvo-card) covers the dashboard.
-- [Using with an AI assistant](docs/ai-assistant.md): which entities to read, which actions to call, what `sync_status` and Last command mean, a prompt to paste into Claude, Gemini or Assist, and an example script for Assist.
-
-## 0.7.0b3 (6 December)
-
-Changes since 0.7.0b2.
-
-### Added
-
-- **Controls for cars with one climate timer** (a Polestar 4), as the app shows it, with the Climate timers option on: **Climate timer departure time**, **Climate timer repeat weekly** and a switch for each day. Setting the departure time adds the timer if there is none. The day switches are unavailable unless the timer repeats weekly. A timer that doesn't repeat is set to the next time the clock shows its departure time, also when its Climate timer switch is turned on. Several changes in a row are sent one at a time, so none is lost. The Climate timer switch and calendar stay as they were. Adapted from [ericyew/unofficial-polestar-api](https://github.com/ericyew/unofficial-polestar-api/commit/007ad69c74a2b51ee16ad8d03d8b45d533a03366). Not yet tested on a car.
-
-### Changed
-
-- **Climate running status** moved to the diagnostic entities, next to Climate request type. The Climate switch, Climate active and Climate action show the same thing on the device page. Its entity ID and states don't change.
-
-## 0.7.0b2 (6 December)
-
-Changes since 0.7.0b1.
-
-### Upgrading
-
-- The Climate switch's `action`, `start_reason`, `started_at` and `ends_at` attributes now describe the running climate only, and are left out while it is off. `action` is `heating`, `cooling` or `ventilating` (`not_required` became `ventilating`). Automations that read `action` while the climate is off see no attribute instead of the last value.
-- **Climate running status** shows Not running (`idle`) while the climate is off, and Unknown (`undefined`) only when the car doesn't say. Its states and **Climate request type**'s are the ones the car sends: `no_request` and the pre-cleaning and heater states are gone, and `keep_climate` is new.
-
-### Added
-
-- **Climate action** sensor: Off, Heating, Cooling or Ventilating, so History and the logbook show what the climate did. It is also the Climate switch's `action` attribute.
-- Climate switch attributes `started_at`, and `errors` and `warnings` while the car reports them: why it refused or stopped the climate (`battery_low`, `not_connected_to_power`, `reached_max_runtime` and so on) and what it warns about (`battery_low`, `run_time_nearing_limit`).
-- Names and descriptions for `start_climate`, the charging schedule, charge location and software update actions in **Developer tools → Actions**. `start_climate` says a Polestar 2 ignores its temperature.
-
-### Fixed
-
-- The Climate switch's `action` read the car's ventilation field as "ventilating" whenever it was set, so a Polestar 2 showed `ventilating` all the time, even while off. It now reads it as the car means it: cooling, heating or neutral (fans only, shown as ventilating).
-- A climate started by the car's keep climate showed request type No request. It shows Keep climate.
-- When a climate a one-off timer started ends, the timers are read again, so the timer shows switched off at once instead of up to 30 minutes later.
-- The charging schedule shows a change the car hasn't confirmed yet, as the app does. A change made while the car was asleep showed the old time until the car woke, and changing the other end of the window in that time sent the old time back. Its switch's `sync_status` says `syncing` until the car has it.
-
-## 0.7.0b1 (6 December)
-
-Everything since 0.6.10, gathered from the 0.6.11 betas.
+Everything since 0.6.10, gathered from the 0.6.11 and 0.7.0 betas.
 
 ### Upgrading from 0.6.10
 
 - Parking climate timers are now behind the **Climate timers** option (Configure, off by default). If you had a timer calendar enabled, the option is turned on for you, so nothing disappears. With the option off the timers aren't read at all.
 - Empty timer slots are hidden instead of disabled. Home Assistant reloads the integration once after updating to do this. Slots you disabled or hid yourself are left alone.
 - `delete_climate_timer` takes the Climate timer switch or timer calendar as its target. Automations that give `entity_id` (or `vin` and `timer_id`) under `data` keep working.
+- The Climate switch's `action`, `start_reason`, `started_at` and `ends_at` attributes now describe the running climate only, and are left out while it is off. `action` is `heating`, `cooling` or `ventilating` (`not_required` became `ventilating`). Automations that read `action` while the climate is off see no attribute instead of the last value.
+- **Climate running status** shows Not running (`idle`) while the climate is off, and Unknown (`undefined`) only when the car doesn't say. Its states and **Climate request type**'s are the ones the car sends: `no_request` and the pre-cleaning and heater states are gone, and `keep_climate` is new.
 - Entity IDs don't change, and nothing else needs doing.
 
 ### Added
@@ -68,9 +29,16 @@ Everything since 0.6.10, gathered from the 0.6.11 betas.
   - `change_climate_timer` changes a timer in place (target its switch or calendar), only the fields given: ready time, days, repeat, on or off. On a car with one timer slot, such as a Polestar 4, this is how its timer changes.
 - **Last command** sensor (diagnostic): how the car answered the last command sent from Home Assistant: Done, Delivered, Sent or Failed, with the command, the reason when it failed and when it was sent. Climate timer changes are included. Commands from the Polestar app don't show here.
 - **Car images** sensor (diagnostic): the studio pictures of the car the Polestar app shows, in its own paint, wheels and interior, as attributes (`exterior_side`, `exterior_front`, `interior_1`, `rims` and so on, with `exterior_side_left` and `exterior_back` for Lovelace car cards). Read at startup and once a day, and kept out of the recorder.
+- **Climate action** sensor: Off, Heating, Cooling or Ventilating, so History and the logbook show what the climate did. It is also the Climate switch's `action` attribute.
+- Climate switch attributes `started_at`, and `errors` and `warnings` while the car reports them: why it refused or stopped the climate (`battery_low`, `not_connected_to_power`, `reached_max_runtime` and so on) and what it warns about (`battery_low`, `run_time_nearing_limit`).
+- **Controls for cars with one climate timer** (a Polestar 4), as the app shows it, with the Climate timers option on: **Climate timer departure time**, **Climate timer repeat weekly** and a switch for each day. Setting the departure time adds the timer if there is none. The day switches are unavailable unless the timer repeats weekly. A timer that doesn't repeat is set to the next time the clock shows its departure time, also when its Climate timer switch is turned on. Several changes in a row are sent one at a time, so none is lost. The Climate timer switch and calendar stay as they were. Adapted from [ericyew/unofficial-polestar-api](https://github.com/ericyew/unofficial-polestar-api/commit/007ad69c74a2b51ee16ad8d03d8b45d533a03366). Not yet tested on a car.
+- Names and descriptions for `start_climate`, the charging schedule, charge location and software update actions in **Developer tools → Actions**. `start_climate` says a Polestar 2 ignores its temperature.
+- [Live Activities](docs/live-activities.md) for charging and climate (iOS and Android), with the fixed entity names, a finish time taken from the climate's `ends_at`, and what the climate is doing (cooling, heating or ventilating). It moved from `example-live-activities.md` into `docs`. The hand-built `example-dashboard-cards.md` is gone, since the [Volvo Car Card](https://github.com/BeauGiles/ha-volvo-card) covers the dashboard.
+- [Using with an AI assistant](docs/ai-assistant.md): which entities to read, which actions to call, what `sync_status` and Last command mean, a prompt to paste into Claude, Gemini or Assist, and an example script for Assist.
 
 ### Changed
 
+- **Climate running status** is a diagnostic entity, next to Climate request type. The Climate switch, Climate active and Climate action show the same thing on the device page.
 - Up to eight climate timer slots (as many as the car allows; a Polestar 2 allows eight) instead of three, so timers made in the app in slots 4 to 8 show up. Timer switches and calendars are under **Configuration** on the device page, and calendars use the clock calendar icon.
 - The car record's timer capabilities are read. A timer the car can't hold is refused before anything is sent, and timer temperature, seat heating and battery preconditioning only appear on cars that have timer settings (a Polestar 2 doesn't). A car with no climate timers gets no timer entities and isn't asked for its timers.
 - Fewer requests: while charging, only the battery and charging error streams reconnect at once (about 70 fewer requests an hour on a charging night), and while parked the odometer and location streams wait 15 minutes between connections (about 250 fewer a day). Anything happening still reconnects every stream at once.
@@ -78,6 +46,10 @@ Everything since 0.6.10, gathered from the 0.6.11 betas.
 
 ### Fixed
 
+- The Climate switch's `action` read the car's ventilation field as "ventilating" whenever it was set, so a Polestar 2 showed `ventilating` all the time, even while off. It now reads it as the car means it: cooling, heating or neutral (fans only, shown as ventilating).
+- A climate started by the car's keep climate showed request type No request. It shows Keep climate.
+- When a climate a one-off timer started ends, the timers are read again, so the timer shows switched off at once instead of up to 30 minutes later.
+- The charging schedule shows a change the car hasn't confirmed yet, as the app does. A change made while the car was asleep showed the old time until the car woke, and changing the other end of the window in that time sent the old time back. Its switch's `sync_status` says `syncing` until the car has it.
 - Slow reads come as often as they should. Hourly reads (air quality and pollen, software) came every 70 minutes and 30 minute reads (charge and timer settings) every 40, because each slipped one poll. No extra requests.
 - Open boot and Close boot no longer warn "Polestar command failed" when the boot moves anyway. A failed tailgate command is only reported if the boot hasn't moved after 30 seconds.
 - Stopping climate a few seconds after starting it no longer leaves it running: the stop is sent once more if the car starts anyway.
