@@ -6,6 +6,8 @@ Dates are 2026.
 
 ## Unreleased
 
+## 0.7.0b1 (6 December)
+
 Everything since 0.6.10, gathered from the 0.6.11 betas.
 
 ### Upgrading from 0.6.10
