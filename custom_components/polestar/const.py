@@ -53,6 +53,7 @@ SERVICE_SCHEDULE_OTA = "schedule_ota"
 SERVICE_CANCEL_OTA = "cancel_ota"
 SERVICE_DELETE_CLIMATE_TIMER = "delete_climate_timer"
 SERVICE_SET_CLIMATE_TIMER = "set_climate_timer"
+SERVICE_CHANGE_CLIMATE_TIMER = "change_climate_timer"
 
 ATTR_ENTITY_ID = "entity_id"
 ATTR_VIN = "vin"

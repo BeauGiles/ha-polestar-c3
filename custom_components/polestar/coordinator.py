@@ -1971,11 +1971,11 @@ class PolestarCoordinator(DataUpdateCoordinator[PolestarVehicleData]):
         if not timer.repeat and getattr(self.vehicle, "supports_one_off_climate_timers", None) is False:
             raise HomeAssistantError("This car only allows repeating climate timers")
 
-    async def async_set_climate_timer(self, timer: ParkingClimateTimer) -> int:
-        """Create or update a parking climate timer."""
+    async def async_set_climate_timer(self, timer: ParkingClimateTimer, *, name: str = "Set climate timer") -> int:
+        """Create or update a parking climate timer (``name`` is what Last command shows)."""
         self._require_climate_timers("set")
         self.check_climate_timer_allowed(timer)
-        status = await self._record_timer_change("Set climate timer", self.vehicle.set_climate_timer(timer))
+        status = await self._record_timer_change(name, self.vehicle.set_climate_timer(timer))
         self._schedule_background_refresh("climate_timers")
         return status
 

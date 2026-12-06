@@ -237,3 +237,33 @@ set_climate_timer:
       default: true
       selector:
         boolean:
+
+change_climate_timer:
+  target:
+    entity:
+      integration: polestar
+      domain:
+        - switch
+        - calendar
+  fields:
+    ready_at:
+      selector:
+        time:
+    weekdays:
+      selector:
+        select:
+          multiple: true
+          options:
+            - monday
+            - tuesday
+            - wednesday
+            - thursday
+            - friday
+            - saturday
+            - sunday
+    repeat:
+      selector:
+        boolean:
+    activated:
+      selector:
+        boolean:

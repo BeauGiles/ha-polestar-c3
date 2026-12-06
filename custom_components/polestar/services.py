@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from dataclasses import replace
 from typing import Any
 
 import voluptuous as vol
@@ -24,6 +25,7 @@ from .const import (
     SERVICE_DELETE_CLIMATE_TIMER,
     SERVICE_SCHEDULE_OTA,
     SERVICE_SET_CHARGE_TIMER,
+    SERVICE_CHANGE_CLIMATE_TIMER,
     SERVICE_SET_CLIMATE_TIMER,
     SERVICE_START_CLIMATE,
     SERVICE_UPDATE_CHARGE_LOCATION,
@@ -117,6 +119,15 @@ SERVICE_SCHEMAS: dict[str, vol.Schema] = {
             vol.Optional("activated", default=True): cv.boolean,
         }
     ),
+    SERVICE_CHANGE_CLIMATE_TIMER: vol.Schema(
+        {
+            vol.Required(ATTR_ENTITY_ID): cv.entity_ids,
+            vol.Optional("ready_at"): cv.time,
+            vol.Optional("weekdays"): vol.All(cv.ensure_list, [cv.string]),
+            vol.Optional("repeat"): cv.boolean,
+            vol.Optional("activated"): cv.boolean,
+        }
+    ),
 }
 
 
@@ -190,6 +201,12 @@ def async_register_services(hass: HomeAssistant) -> None:
         SERVICE_SET_CLIMATE_TIMER,
         bind(_async_handle_set_climate_timer),
         schema=SERVICE_SCHEMAS[SERVICE_SET_CLIMATE_TIMER],
+    )
+    hass.services.async_register(
+        DOMAIN,
+        SERVICE_CHANGE_CLIMATE_TIMER,
+        bind(_async_handle_change_climate_timer),
+        schema=SERVICE_SCHEMAS[SERVICE_CHANGE_CLIMATE_TIMER],
     )
 
 
@@ -413,6 +430,37 @@ async def _async_handle_set_climate_timer(hass: HomeAssistant, call: ServiceCall
             weekdays=weekdays,
         )
     )
+
+
+async def _async_handle_change_climate_timer(hass: HomeAssistant, call: ServiceCall) -> None:
+    """Change the timer of the targeted Climate timer switch or timer calendar, in place.
+
+    Only the fields given change; the rest stay as they are. On a car with one timer slot (a Polestar 4) this
+    is how its timer changes, since set_climate_timer only adds.
+    """
+    data = _normalise_service_data(call)
+    coordinator = _resolve_coordinator(hass, data)
+    entity_id = _resolve_entity_id(data.get(ATTR_ENTITY_ID))
+    slot = _slot_from_entity_id(hass, coordinator, entity_id) if entity_id else None
+    if slot is None:
+        raise ServiceValidationError("Target a Polestar Climate timer switch or timer calendar")
+    current = coordinator.climate_timer_in_slot(slot)
+    if current is None:
+        raise ServiceValidationError(f"Climate timer slot {slot + 1} is empty: add a timer with set_climate_timer")
+    changes: dict[str, Any] = {}
+    if (ready_at := data.get("ready_at")) is not None:
+        changes.update(ready_at_hour=ready_at.hour, ready_at_minute=ready_at.minute)
+    if (days := data.get("weekdays")) is not None:
+        try:
+            changes["weekdays"] = parse_weekdays(days)
+        except ValueError as err:
+            raise ServiceValidationError(str(err)) from err
+    for field in ("repeat", "activated"):
+        if data.get(field) is not None:
+            changes[field] = data[field]
+    if not changes:
+        raise ServiceValidationError("Give at least one of ready_at, weekdays, repeat or activated to change")
+    await coordinator.async_set_climate_timer(replace(current, **changes), name="Change climate timer")
 
 
 def _resolve_timer_car(hass: HomeAssistant, data: dict[str, Any]) -> PolestarCoordinator:

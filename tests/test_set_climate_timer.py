@@ -1,4 +1,5 @@
-"""set_climate_timer always adds a new timer, in the car's first empty slot; the target only says which car."""
+"""set_climate_timer always adds a new timer, in the car's first empty slot; the target only says which car.
+change_climate_timer changes the targeted timer in place."""
 
 from __future__ import annotations
 
@@ -78,6 +79,8 @@ class FakeCar:
         self.climate_timer_slots = 8
         self._free_slot = free_slot
         self.sent: list[ParkingClimateTimer] = []
+        self.names: list[str] = []
+        self.timers: dict[int, ParkingClimateTimer] = {}
 
     def check_can_add_climate_timer(self):
         pass
@@ -85,9 +88,13 @@ class FakeCar:
     def first_free_climate_timer_slot(self):
         return self._free_slot
 
-    async def async_set_climate_timer(self, timer):
+    async def async_set_climate_timer(self, timer, *, name="Set climate timer"):
         self.sent.append(timer)
+        self.names.append(name)
         return 1
+
+    def climate_timer_in_slot(self, slot):
+        return self.timers.get(slot)
 
 
 def _setup(monkeypatch, free_slot=3):
@@ -95,6 +102,8 @@ def _setup(monkeypatch, free_slot=3):
     entities = FakeRegistry({
         "switch.car_climate_timer_1": SimpleNamespace(unique_id="VIN1_climate_timer_1"),
         "sensor.car_battery": SimpleNamespace(unique_id="VIN1_battery_level"),
+        "switch.car_climate_timer_2": SimpleNamespace(unique_id="VIN1_climate_timer_2"),
+        "calendar.car_timer_1": SimpleNamespace(unique_id="VIN1_parking_climate_timer_1"),
     })
     devices = SimpleNamespace(
         async_get=lambda device_id: SimpleNamespace(identifiers={("polestar", "VIN1")}) if device_id == "dev1" else None
@@ -151,3 +160,42 @@ def test_the_first_free_slot_skips_the_ones_in_use(monkeypatch):
         climate_timers=[ParkingClimateTimer(timer_id=str(i), index=i) for i in range(4)]
     )
     assert coordinator.first_free_climate_timer_slot() is None
+
+
+def _with_timer(car):
+    from polestar_api.models.parking_climate_timer import Weekday
+
+    car.timers[0] = ParkingClimateTimer(
+        timer_id="t1", index=0, ready_at_hour=7, ready_at_minute=0, activated=True, repeat=True,
+        weekdays=(Weekday.MONDAY, Weekday.FRIDAY),
+    )
+    return car.timers[0]
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("entity", ["switch.car_climate_timer_1", "calendar.car_timer_1"])
+async def test_change_edits_only_the_given_fields_in_place(monkeypatch, entity):
+    services, hass, car = _setup(monkeypatch)
+    before = _with_timer(car)
+    call = SimpleNamespace(data={"entity_id": [entity], "ready_at": time(8, 15)}, target=None)
+    await services._async_handle_change_climate_timer(hass, call)
+    (timer,) = car.sent
+    assert (timer.timer_id, timer.index) == ("t1", 0)  # the same timer, edited in place
+    assert (timer.ready_at_hour, timer.ready_at_minute) == (8, 15)
+    assert (timer.weekdays, timer.repeat, timer.activated) == (before.weekdays, True, True)
+    assert car.names == ["Change climate timer"]
+
+
+@pytest.mark.asyncio
+async def test_change_on_an_empty_slot_or_with_nothing_to_change_is_refused(monkeypatch):
+    services, hass, car = _setup(monkeypatch)
+    _with_timer(car)
+    with pytest.raises(ServiceValidationError, match="slot 2 is empty"):
+        await services._async_handle_change_climate_timer(
+            hass, SimpleNamespace(data={"entity_id": ["switch.car_climate_timer_2"], "repeat": False}, target=None)
+        )
+    with pytest.raises(ServiceValidationError, match="at least one"):
+        await services._async_handle_change_climate_timer(
+            hass, SimpleNamespace(data={"entity_id": ["switch.car_climate_timer_1"]}, target=None)
+        )
+    assert not car.sent

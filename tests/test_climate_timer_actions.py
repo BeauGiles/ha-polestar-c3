@@ -34,3 +34,15 @@ def test_timer_actions_have_names():
         assert strings["set_climate_timer"]["name"] == "Set climate timer"
         assert list(strings["set_climate_timer"]["fields"]) == fields
         assert strings["delete_climate_timer"]["name"] == "Delete climate timer"
+
+
+def test_change_climate_timer_targets_a_timer_and_has_names():
+    block = _block("change_climate_timer")
+    assert block.startswith("  target:\n") and "- switch" in block and "- calendar" in block
+    fields = re.findall(r"^    (\w+):$", block.split("  fields:\n", 1)[1], re.M)
+    assert fields == ["ready_at", "weekdays", "repeat", "activated"]
+    assert "required: true" not in block  # only what is given changes
+    for path in ("strings.json", "translations/en.json"):
+        strings = json.loads((ROOT / path).read_text())["services"]
+        assert strings["change_climate_timer"]["name"] == "Change climate timer"
+        assert list(strings["change_climate_timer"]["fields"]) == fields

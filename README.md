@@ -221,7 +221,8 @@ The integration registers services for the parts of the Polestar API that do not
 - `polestar.delete_charge_location`
 - `polestar.schedule_ota`
 - `polestar.cancel_ota`
-- `polestar.set_climate_timer`: add a new timer (target the car, or any of its entities such as a Climate timer switch): ready time (when you plan to leave; the car is ready by then), days, repeat weekly (off runs it once, on the next of the days) and on or off. It always adds, in the car's first empty slot (the car puts a new timer there whichever slot it's sent), and says so when all slots are in use. To change a timer, edit it in its calendar; to switch it on or off, use its switch.
+- `polestar.set_climate_timer`: add a new timer (target the car, or any of its entities such as a Climate timer switch): ready time (when you plan to leave; the car is ready by then), days, repeat weekly (off runs it once, on the next of the days) and on or off. It always adds, in the car's first empty slot (the car puts a new timer there whichever slot it's sent), and says so when all slots are in use.
+- `polestar.change_climate_timer`: change a timer in place (target its Climate timer switch or timer calendar). Give only what changes: ready time, days, repeat weekly, on or off. On a car with one timer slot (a Polestar 4), this is how its timer changes, as `set_climate_timer` only adds.
 - `polestar.delete_climate_timer`: target a Climate timer switch or timer calendar, or give a `timer_id`
 
 The two climate timer services need the climate timers option turned on. Details and fields are in **Developer tools → Actions**.
