@@ -10,7 +10,6 @@ These need only an XC40 Recharge or a Polestar 2, and will be ticked off first.
 
 | Feature | How to check |
 |---|---|
-| Controls for a car with one climate timer | On a Polestar 4 with the Climate timers option on: set the departure time with no timer, turn repeat weekly on, tap several days quickly, turn repeat off. The app should show the same each time. |
 | A refused timer delete shows an error | Delete a timer calendar event while the car is offline. Home Assistant should show an error, not success. |
 | Climate action: Heating | Run the climate on a cold morning (or let a timer run). Climate action should show Heating, then Off once it stops. |
 | Time to charge for trip, time to minimum SoC | Plan a trip in the car that needs a charge stop (for example with Google Maps sending you to a DC fast charger), or set a minimum SoC on a charge location. Note when each sensor gets a value. The Volvo app added "how long to charge before you can continue" for the EX90 and ES90 (6.9.0), so newer cars may be the only ones that send it. If it stays at 0 for the whole trip, treat it as not supported on that car, not as a bug. |
@@ -21,7 +20,10 @@ These need only an XC40 Recharge or a Polestar 2, and will be ticked off first.
 |---|---|---|
 | Saved charge locations, at charge location, managing them (services) | Cars with charge locations saved in the app (the Polestar 2 has none) | Do the locations match the app, does At charge location turn on when parked at one, and do the create, update and delete actions show in the app? |
 | Service plan | Cars with a prepaid service contract | Do the products, end dates and mileage limits match the app? |
+| Controls for a car with one climate timer | A Polestar 4 (or any car with one climate timer slot) | With the Climate timers option on: set the departure time with no timer, turn repeat weekly on, tap several days quickly, turn repeat off. The app should show the same each time. |
 | Battery thermal event | Any | Tell us if this sensor ever turns on, and what the car showed. |
+| Manual battery preconditioning | Cars that show a Start preconditioning button in the app (the Polestar 3 on software later than 3.2.12, newer cars) | Not built yet ([#148](https://github.com/BeauGiles/ha-polestar-c3/issues/148)). Download the diagnostics and tell us what `supports_remote_manual_fast_charging_battery_preconditioning` says in the car record's charging section, and whether the app shows the button. |
+| 12V battery level | A Polestar 3 or 4 | Not built yet ([#153](https://github.com/BeauGiles/ha-polestar-c3/issues/153)). Attach the diagnostics download and say what the app or another tool shows for the 12V battery at the same time. |
 
 ## Confirmed
 
