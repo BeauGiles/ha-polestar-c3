@@ -6,6 +6,12 @@ Dates are 2026.
 
 ## Unreleased
 
+### Changed
+
+- `set_climate_timer` always adds a new timer, in the car's first empty slot, and says so when all slots are in use. Target the car, or any of its entities (a Climate timer switch, say): the target only says which car. It used to replace the timer in the targeted switch's slot, and a new timer sent to an empty slot landed in the car's first free slot anyway (the car does that). To change a timer, use the new `change_climate_timer`. An assistant such as Assist or Claude can now add a timer without finding a hidden empty slot. Matches Volvo C3.
+- New `change_climate_timer` action: changes the timer of a Climate timer switch or timer calendar in place, only the fields given (ready time, days, repeat, on or off). Last command shows it as "Change climate timer". On a one-slot car (Polestar 4) it's how the timer changes.
+- The `set_climate_timer` **Ready at** field reads "When you plan to leave. The car is ready by then.", as the Polestar app asks it.
+
 ### Fixed
 
 - Slow reads come as often as they should. Each one slipped a poll every time: with the 10 minute poll, hourly reads (air quality and pollen, software) came every 70 minutes and 30 minute reads (charge and timer settings) every 40. A read now counts as made at the start of its poll, and a read between polls (after a command, the Refresh button, a live update) as made at the poll before. No extra requests. Matches Volvo C3.

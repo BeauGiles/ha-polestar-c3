@@ -464,6 +464,7 @@ class PolestarCoordinator(DataUpdateCoordinator[PolestarVehicleData]):
         # was read; Volvo C3 does the same). A car with no timers gets none of it, option or not, and isn't asked.
         max_timers = getattr(vehicle, "max_climate_timers", None)
         slots = max_timers if isinstance(max_timers, int) else _DEFAULT_CLIMATE_TIMER_SLOTS
+        self.climate_timer_slots = max(slots, 0)
         self.has_climate_timers = slots > 0
         if not self.has_climate_timers:
             self.climate_timers = False
@@ -1944,6 +1945,17 @@ class PolestarCoordinator(DataUpdateCoordinator[PolestarVehicleData]):
         """The timer whose index is ``slot`` (0-based), if any."""
         return climate_timer_in_slot(self.data, slot)
 
+    def first_free_climate_timer_slot(self) -> int | None:
+        """The first empty timer slot (0-based), where the car puts a new timer; None when all are in use."""
+        for slot in range(getattr(self, "climate_timer_slots", _DEFAULT_CLIMATE_TIMER_SLOTS)):
+            if self.climate_timer_in_slot(slot) is None:
+                return slot
+        return None
+
+    def check_can_add_climate_timer(self) -> None:
+        """Raise when this car can't take a new timer from Home Assistant (no timers, or the option is off)."""
+        self._require_climate_timers("set")
+
     def _require_climate_timers(self, verb: str) -> None:
         if not self.has_climate_timers:
             raise HomeAssistantError("This car has no parking climate timers")
@@ -1959,11 +1971,11 @@ class PolestarCoordinator(DataUpdateCoordinator[PolestarVehicleData]):
         if not timer.repeat and getattr(self.vehicle, "supports_one_off_climate_timers", None) is False:
             raise HomeAssistantError("This car only allows repeating climate timers")
 
-    async def async_set_climate_timer(self, timer: ParkingClimateTimer) -> int:
-        """Create or update a parking climate timer."""
+    async def async_set_climate_timer(self, timer: ParkingClimateTimer, *, name: str = "Set climate timer") -> int:
+        """Create or update a parking climate timer (``name`` is what Last command shows)."""
         self._require_climate_timers("set")
         self.check_climate_timer_allowed(timer)
-        status = await self._record_timer_change("Set climate timer", self.vehicle.set_climate_timer(timer))
+        status = await self._record_timer_change(name, self.vehicle.set_climate_timer(timer))
         self._schedule_background_refresh("climate_timers")
         return status
 
