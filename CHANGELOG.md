@@ -4,14 +4,6 @@ All notable changes to Polestar C3 (domain `polestar`), the Home Assistant integ
 
 Dates are 2026.
 
-## Unreleased
-
-### Changed
-
-- The diagnostics download names the rest of the car record's capability flags, not just the ones the integration uses. That includes whether the app's manual battery preconditioning is offered for your car (`supports_remote_manual_fast_charging_battery_preconditioning`), the charge timer and departure time support, Charge now, notification support, and the infotainment and brand. They showed as `unknown_<number>` before. The battery pack serial number, visual ID and inverter number stay redacted.
-- The diagnostics download says whether the faster poll is on (charging, driving or the climate running), next to the poll count and read ages it already had, so a report shows why polls were frequent or slow.
-- **Light status** also reads the car's newer list of lights, the one the app's light warnings view uses. It turns on for a failure in either list, and its attributes add the lights only the newer list has, such as reverse lights, cornering lights, concealable headlamps and the rear fog lights on each side. Cars that send only the older list are unaffected.
-
 ## 0.7.0 (6 December)
 
 Everything since 0.6.10, gathered from the 0.6.11 and 0.7.0 betas.
@@ -51,6 +43,9 @@ Everything since 0.6.10, gathered from the 0.6.11 and 0.7.0 betas.
 - The car record's timer capabilities are read. A timer the car can't hold is refused before anything is sent, and timer temperature, seat heating and battery preconditioning only appear on cars that have timer settings (a Polestar 2 doesn't). A car with no climate timers gets no timer entities and isn't asked for its timers.
 - Fewer requests: while charging, only the battery and charging error streams reconnect at once (about 70 fewer requests an hour on a charging night), and while parked the odometer and location streams wait 15 minutes between connections (about 250 fewer a day). Anything happening still reconnects every stream at once.
 - The Charging status sensor waits 15 seconds before showing a drop from charging to idle while the car is still plugged in, so the car's brief mid-charge "idle" reports no longer flicker dashboards or set off automations. Unplugging, done and every other change still show at once.
+- The diagnostics download names the rest of the car record's capability flags, not just the ones the integration uses. That includes whether the app's manual battery preconditioning is offered for your car (`supports_remote_manual_fast_charging_battery_preconditioning`), the charge timer and departure time support, Charge now, notification support, and the infotainment and brand. They showed as `unknown_<number>` before. The battery pack serial number, visual ID and inverter number stay redacted.
+- The diagnostics download says whether the faster poll is on (charging, driving or the climate running), next to the poll count and read ages it already had, so a report shows why polls were frequent or slow.
+- **Light status** also reads the car's newer list of lights, the one the app's light warnings view uses. It turns on for a failure in either list, and its attributes add the lights only the newer list has, such as reverse lights, cornering lights, concealable headlamps and the rear fog lights on each side. Cars that send only the older list are unaffected.
 
 ### Fixed
 
