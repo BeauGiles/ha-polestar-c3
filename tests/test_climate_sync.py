@@ -191,6 +191,45 @@ def test_light_status_lists_every_light(utils):
     assert health.any_light_failure is True
 
 
+def test_light_status_adds_the_newer_light_list(utils):
+    from polestar_api.models.health import ExteriorLightWarning, Health, LightWarnings
+
+    health = Health(
+        low_beam_right_warning=ExteriorLightWarning.NO_WARNING,
+        light_warnings=LightWarnings(
+            low_beam_right=ExteriorLightWarning.NO_WARNING,
+            reverse_light_left=ExteriorLightWarning.NO_WARNING,
+            cornering_light_right=ExteriorLightWarning.FAILURE,
+            fog_light_rear_left=ExteriorLightWarning.NO_WARNING,
+            low_beam_any=ExteriorLightWarning.NO_WARNING,
+        ),
+    )
+    attrs = utils.light_attributes(health)
+    assert attrs["left_reverse_light"] == "ok"
+    assert attrs["right_cornering_light"] == "failure"
+    assert attrs["rear_left_fog_light"] == "ok"
+    assert attrs["right_low_beam"] == "ok"
+    assert not any("any" in key.split("_") for key in attrs)
+    assert health.any_light_failure is True
+
+
+def test_a_failure_only_the_newer_list_reports_counts(utils):
+    from polestar_api.models.health import ExteriorLightWarning, Health, LightWarnings
+
+    health = Health(light_warnings=LightWarnings(brake_light_any=ExteriorLightWarning.FAILURE))
+    assert health.any_light_failure is True
+    assert Health(light_warnings=LightWarnings()).any_light_failure is False
+
+
+def test_the_light_warnings_field_decodes_from_the_wire():
+    from polestar_api.models.health import ExteriorLightWarning, Health
+
+    inner = bytes([0x08 * 0 + (9 << 3), 2])  # field 9 (low_beam_left) = FAILURE
+    data = bytes([(46 << 3 | 2) & 0x7F | 0x80, (46 << 3 | 2) >> 7, len(inner)]) + inner
+    health = Health.from_bytes(data)
+    assert health.light_warnings.low_beam_left == ExteriorLightWarning.FAILURE
+
+
 def test_old_warning_entities_are_gone_and_removed_from_the_registry():
     sensor_src = (ROOT / "sensor.py").read_text()
     binary_src = (ROOT / "binary_sensor.py").read_text()

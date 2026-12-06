@@ -633,6 +633,21 @@ _LIGHT_LABELS = {
     "registration_plate_light": "registration plate light",
     "side_mark_lights": "side marker lights",
 }
+# The newer ``light_warnings`` list names its lights differently: turn_indicator_front_left, side_marker_light_left.
+_NESTED_LIGHT_LABELS = {
+    "turn_indicator": "turn indicator",
+    "position_light": "position light",
+    "high_beam": "high beam",
+    "low_beam": "low beam",
+    "daytime_running_light": "daytime running light",
+    "fog_light": "fog light",
+    "brake_light": "brake light",
+    "registration_plate_light": "registration plate light",
+    "side_marker_light": "side marker light",
+    "reverse_light": "reverse light",
+    "concealable_headlamp": "concealable headlamp",
+    "cornering_light": "cornering light",
+}
 
 
 def light_attributes(health: Any) -> dict[str, str]:
@@ -651,6 +666,18 @@ def light_attributes(health: Any) -> dict[str, str]:
         value = getattr(health, field, None)
         state = enum_name(value)
         out[name] = "ok" if state == "no_warning" else "unknown" if state is None else state
+    nested = getattr(health, "light_warnings", None)
+    for field in (getattr(nested, "_schema", None) or {}).values():
+        prefix = next((p for p in _NESTED_LIGHT_LABELS if field.startswith(p)), None)
+        position = field[len(prefix) :].strip("_").replace("_", " ") if prefix else ""
+        if prefix is None or position == "any":
+            continue  # "any" is a summary of left and right; any_light_failure counts it
+        name = f"{position} {_NESTED_LIGHT_LABELS[prefix]}".strip().replace(" ", "_")
+        state = enum_name(getattr(nested, field, None))
+        value = "ok" if state == "no_warning" else "unknown" if state is None else state
+        # A failure from either list wins; the other list only fills in lights the first one doesn't report.
+        if out.get(name) in (None, "unknown") or value == "failure":
+            out[name] = value
     return out
 
 

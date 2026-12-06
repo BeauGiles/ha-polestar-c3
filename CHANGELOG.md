@@ -4,6 +4,12 @@ All notable changes to Polestar C3 (domain `polestar`), the Home Assistant integ
 
 Dates are 2026.
 
+## Unreleased
+
+### Changed
+
+- **Light status** also reads the car's newer list of lights, the one the app's light warnings view uses. It turns on for a failure in either list, and its attributes add the lights only the newer list has, such as reverse lights, cornering lights, concealable headlamps and the rear fog lights on each side. Cars that send only the older list are unaffected.
+
 ## 0.7.0 (6 December)
 
 Everything since 0.6.10, gathered from the 0.6.11 and 0.7.0 betas.
