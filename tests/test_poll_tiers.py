@@ -324,3 +324,32 @@ def test_diagnostics_count_pushed_updates_and_say_why_errors_are_listened_for(se
     assert coordinator.charging_error_listener() == {
         "listening": False, "reason": "waiting: unplugged and no recent command"
     }
+
+
+def test_a_slow_tier_stays_on_the_poll_grid(setup):
+    """6 December: a read stored a moment after its poll started made the matching later poll miss it by
+    milliseconds, so hourly attrs came every 70 minutes and 30 minute ones every 40."""
+    module, coordinator, clock = setup
+    data = module.PolestarVehicleData()
+    reads = {"air_quality": [], "climate_timers": [], "weather": []}
+    start = clock.t
+    for poll in range(13):  # two hours of 10 minute polls, each read finishing 0.8 s after its poll starts
+        clock.t = start + poll * 600.0 - (0.4 if poll % 2 else 0.0)  # Home Assistant may start a poll a bit early
+        due = set(coordinator._attrs_due(data))  # nothing read yet: everything on the first poll
+        clock.t += 0.8
+        for attr in due:
+            coordinator._fetched_at[attr] = clock.t
+            if attr in reads:
+                reads[attr].append(poll)
+    assert reads == {"air_quality": [0, 6, 12], "climate_timers": [0, 3, 6, 9, 12], "weather": [0, 2, 4, 6, 8, 10, 12]}
+
+
+def test_a_read_between_polls_counts_from_the_poll_before(setup):
+    module, coordinator, clock = setup
+    data = module.PolestarVehicleData()
+    _read_everything(module, coordinator, clock)
+    coordinator._attrs_due(data)  # a poll now
+    clock.t += 250
+    coordinator._fetched_at["climate_timers"] = clock.t  # a command's follow-up read
+    clock.t += 1800 - 250
+    assert "climate_timers" in coordinator._attrs_due(data)  # 30 minutes after that poll, not 40
