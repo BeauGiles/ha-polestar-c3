@@ -12,6 +12,9 @@ from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers.entity import EntityCategory
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
+from homeassistant.util import dt as dt_util
+
+from polestar_api.models.common import Weekday
 
 from dataclasses import replace
 
@@ -21,7 +24,6 @@ from .entity import OptimisticStateMixin, PolestarEntity, async_filter_supported
 from .timer_slot import ClimateTimerSlotEntity
 from .utils import (
     charge_timer_active,
-    climate_timer_in_slot,
     climate_timer_label,
     climate_timer_name,
     climate_attributes,
@@ -104,6 +106,8 @@ async def async_setup_entry(
         entities: list[PolestarEntity] = [PolestarSwitch(coordinator, desc) for desc in SWITCHES]
         # One per timer slot; slots past what the car allows, and all with the Climate timers option off, are hidden.
         entities.extend(PolestarClimateTimerSwitch(coordinator, slot) for slot in range(8))
+        if getattr(coordinator.vehicle, "max_climate_timers", None) == 1:
+            entities.extend(_single_timer_switches(coordinator))
         async_add_entities(async_filter_supported_entities(hass, coordinator, "switch", entities))
 
 
@@ -188,16 +192,16 @@ class PolestarClimateTimerSwitch(ClimateTimerSlotEntity, PolestarEntity, SwitchE
         self._attr_unique_id = f"{self._vehicle.vin}_climate_timer_{slot + 1}"
 
     def _slot_name(self) -> str:
-        return climate_timer_name(climate_timer_in_slot(self.coordinator.data, self._slot), self._slot, self._max_timers)
+        return climate_timer_name(self.coordinator.climate_timer_in_slot(self._slot), self._slot, self._max_timers)
 
     @property
     def is_on(self) -> bool | None:
-        timer = climate_timer_in_slot(self.coordinator.data, self._slot)
+        timer = self.coordinator.climate_timer_in_slot(self._slot)
         return None if timer is None else timer.activated
 
     @property
     def extra_state_attributes(self) -> dict[str, Any]:
-        timer = climate_timer_in_slot(self.coordinator.data, self._slot)
+        timer = self.coordinator.climate_timer_in_slot(self._slot)
         if timer is None:
             return {"slot": self._slot + 1, "empty": True}
         return {"slot": self._slot + 1, "empty": False, **serialize_parking_climate_timer(timer)}
@@ -209,7 +213,86 @@ class PolestarClimateTimerSwitch(ClimateTimerSlotEntity, PolestarEntity, SwitchE
         await self._set_activated(False)
 
     async def _set_activated(self, activated: bool) -> None:
-        timer = climate_timer_in_slot(self.coordinator.data, self._slot)
+        timer = self.coordinator.climate_timer_in_slot(self._slot)
         if timer is None:
             raise HomeAssistantError("This climate timer slot is empty. Use the set_climate_timer action to add one.")
+        if self._max_timers == 1:
+            # As the other controls of a one-timer car: a one-off timer moves to the next time the clock shows it.
+            await self.coordinator.async_edit_climate_timer(dt_util.now(), activated=activated)
+            return
         await self.coordinator.async_set_climate_timer(replace(timer, activated=activated))
+
+
+_DAY_TRANSLATION_KEYS = {
+    Weekday.MONDAY: "climate_timer_monday",
+    Weekday.TUESDAY: "climate_timer_tuesday",
+    Weekday.WEDNESDAY: "climate_timer_wednesday",
+    Weekday.THURSDAY: "climate_timer_thursday",
+    Weekday.FRIDAY: "climate_timer_friday",
+    Weekday.SATURDAY: "climate_timer_saturday",
+    Weekday.SUNDAY: "climate_timer_sunday",
+}
+
+
+def _single_timer_switches(coordinator: PolestarCoordinator) -> list[PolestarEntity]:
+    """Repeat weekly and the days, as the app shows them for a car with one climate timer."""
+    if getattr(coordinator.vehicle, "supports_repeated_climate_timers", None) is False:
+        return []
+    return [
+        PolestarClimateTimerRepeatSwitch(coordinator),
+        *(PolestarClimateTimerDaySwitch(coordinator, day) for day in Weekday if day != Weekday.UNSPECIFIED),
+    ]
+
+
+class PolestarClimateTimerRepeatSwitch(PolestarEntity, SwitchEntity):
+    """The app's "Repeat weekly" on a car with one climate timer."""
+
+    _attr_entity_category = EntityCategory.CONFIG
+    _attr_icon = "mdi:repeat"
+    _attr_translation_key = "climate_timer_repeat"
+    required_fetch = "climate_timers"
+
+    def __init__(self, coordinator: PolestarCoordinator) -> None:
+        super().__init__(coordinator)
+        self._attr_unique_id = f"{self._vehicle.vin}_climate_timer_repeat"
+
+    @property
+    def is_on(self) -> bool | None:
+        timer = self.coordinator.climate_timer_in_slot(0)
+        return None if timer is None else timer.repeat
+
+    async def async_turn_on(self, **kwargs: Any) -> None:
+        await self.coordinator.async_edit_climate_timer(dt_util.now(), repeat=True)
+
+    async def async_turn_off(self, **kwargs: Any) -> None:
+        await self.coordinator.async_edit_climate_timer(dt_util.now(), repeat=False)
+
+
+class PolestarClimateTimerDaySwitch(PolestarEntity, SwitchEntity):
+    """One of the app's day buttons; unavailable unless the timer repeats weekly."""
+
+    _attr_entity_category = EntityCategory.CONFIG
+    _attr_icon = "mdi:calendar-today"
+    required_fetch = "climate_timers"
+
+    def __init__(self, coordinator: PolestarCoordinator, day: Weekday) -> None:
+        super().__init__(coordinator)
+        self._day = day
+        self._attr_translation_key = _DAY_TRANSLATION_KEYS[day]
+        self._attr_unique_id = f"{self._vehicle.vin}_climate_timer_{day.name.lower()}"
+
+    @property
+    def available(self) -> bool:
+        timer = self.coordinator.climate_timer_in_slot(0)
+        return super().available and timer is not None and timer.repeat
+
+    @property
+    def is_on(self) -> bool | None:
+        timer = self.coordinator.climate_timer_in_slot(0)
+        return None if timer is None else self._day in timer.weekdays
+
+    async def async_turn_on(self, **kwargs: Any) -> None:
+        await self.coordinator.async_edit_climate_timer(dt_util.now(), day=self._day, day_selected=True)
+
+    async def async_turn_off(self, **kwargs: Any) -> None:
+        await self.coordinator.async_edit_climate_timer(dt_util.now(), day=self._day, day_selected=False)

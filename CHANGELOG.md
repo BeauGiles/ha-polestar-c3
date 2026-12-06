@@ -6,6 +6,10 @@ Dates are 2026.
 
 ## Unreleased
 
+### Added
+
+- **Controls for cars with one climate timer** (a Polestar 4), as the app shows it, with the Climate timers option on: **Climate timer departure time**, **Climate timer repeat weekly** and a switch for each day. Setting the departure time adds the timer if there is none. The day switches are unavailable unless the timer repeats weekly. A timer that doesn't repeat is set to the next time the clock shows its departure time, also when its Climate timer switch is turned on. Several changes in a row are sent one at a time, so none is lost. The Climate timer switch and calendar stay as they were. Adapted from [ericyew/unofficial-polestar-api](https://github.com/ericyew/unofficial-polestar-api/commit/007ad69c74a2b51ee16ad8d03d8b45d533a03366). Not yet tested on a car.
+
 ### Changed
 
 - **Climate running status** moved to the diagnostic entities, next to Climate request type. The Climate switch, Climate active and Climate action show the same thing on the device page. Its entity ID and states don't change.

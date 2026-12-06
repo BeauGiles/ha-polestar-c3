@@ -5,6 +5,7 @@ from __future__ import annotations
 import html
 import re
 import time
+from dataclasses import replace
 from datetime import UTC, datetime, time as dt_time, timedelta, tzinfo
 from enum import IntEnum
 from typing import Any
@@ -961,6 +962,62 @@ def parse_weekdays(names: list[str]) -> tuple[Weekday, ...]:
             raise ValueError(f"Unknown day: {name}")
         days.add(codes.index(key) + 1)
     return tuple(Weekday(day) for day in sorted(days))
+
+
+def next_weekday_at(now: datetime, hour: int, minute: int) -> Weekday:
+    """The day the clock next shows this time."""
+    day = now.date() if (hour, minute) > (now.hour, now.minute) else now.date() + timedelta(days=1)
+    return Weekday(day.weekday() + 1)
+
+
+def edited_climate_timer(
+    timer: ParkingClimateTimer | None,
+    now: datetime,
+    *,
+    departure: dt_time | None = None,
+    activated: bool | None = None,
+    repeat: bool | None = None,
+    day: Weekday | None = None,
+    day_selected: bool = True,
+    new_repeats: bool = False,
+) -> ParkingClimateTimer:
+    """Apply one change made with the controls of a car with one timer.
+
+    A one-off timer is set to the next time the clock shows its departure time. Only a departure time
+    can start a new timer (repeating when ``new_repeats``, for cars without one-off timers).
+    Raises ValueError, with a message for the user, if the change is not possible.
+    """
+    if timer is None:
+        if departure is None:
+            raise ValueError("Set the climate timer departure time first")
+        timer = ParkingClimateTimer(activated=True, repeat=new_repeats)
+    if departure is not None:
+        timer = replace(timer, ready_at_hour=departure.hour, ready_at_minute=departure.minute)
+    if activated is not None:
+        timer = replace(timer, activated=activated)
+    if repeat is not None:
+        timer = replace(timer, repeat=repeat)
+
+    days = {item for item in timer.weekdays if item != Weekday.UNSPECIFIED}
+    if day is not None:
+        if not timer.repeat:
+            raise ValueError("Turn on repeat weekly before choosing days")
+        days = days | {day} if day_selected else days - {day}
+        if not days:
+            raise ValueError("Choose at least one day, or turn off repeat weekly")
+    if not timer.repeat or not days:
+        days = {next_weekday_at(now, timer.ready_at_hour, timer.ready_at_minute)}
+    return replace(timer, weekdays=tuple(sorted(days)))
+
+
+def same_climate_timer(first: ParkingClimateTimer, second: ParkingClimateTimer) -> bool:
+    """Whether two timers schedule the same thing, ignoring the id and sync status the server sets."""
+
+    def schedule(timer: ParkingClimateTimer) -> tuple:
+        days = frozenset(timer.weekdays)
+        return (timer.ready_at_hour, timer.ready_at_minute, timer.activated, timer.repeat, days)
+
+    return schedule(first) == schedule(second)
 
 
 def climate_timer_in_slot(data: Any, slot: int) -> ParkingClimateTimer | None:

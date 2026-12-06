@@ -68,6 +68,9 @@ class FakeCoordinator:
     def has_read(self, attr: str) -> bool:
         return attr in self.read
 
+    def climate_timer_in_slot(self, slot: int) -> ParkingClimateTimer | None:
+        return next((timer for timer in self.data.climate_timers if timer.index == slot), None)
+
     async def async_set_climate_timer(self, timer: ParkingClimateTimer) -> int:
         self.set_timers.append(timer)
         return 1

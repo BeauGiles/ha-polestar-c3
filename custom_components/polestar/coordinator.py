@@ -71,6 +71,8 @@ from .utils import (
     PollGrid,
     RateLimit,
     climate_timer_in_slot,
+    edited_climate_timer,
+    same_climate_timer,
     car_awake,
     command_blocker,
     in_use,
@@ -187,6 +189,8 @@ _CAPABILITY_FETCHES: tuple[tuple[str, tuple[str, ...]], ...] = (
 # One calendar and switch per timer the car allows, at most eight (the app's limit too).
 _CLIMATE_TIMER_SLOTS = 8
 # Slots offered when the car record doesn't give a number.
+# How long a one-timer car's change is shown while the timers read back still hold the old one.
+_CLIMATE_TIMER_PENDING_TTL = 60.0
 _DEFAULT_CLIMATE_TIMER_SLOTS = 3
 # Everything the Climate timers option (off by default) turns on: not read, and its entities hidden, while it's off.
 _CLIMATE_TIMER_FETCHES = frozenset(
@@ -472,6 +476,8 @@ class PolestarCoordinator(DataUpdateCoordinator[PolestarVehicleData]):
         self._unsupported_fetches.update(
             f"climate_timer_slot_{slot}" for slot in range(slots + 1, _CLIMATE_TIMER_SLOTS + 1)
         )
+        self._climate_timer_lock = asyncio.Lock()
+        self._pending_climate_timer: tuple[ParkingClimateTimer, float] | None = None
         self._empty_fetches: set[str] = set()
         # Attributes whose last fetch failed: warned about once, so a stalled sensor is not silent.
         self._failing_fetches: set[str] = set()
@@ -1941,6 +1947,7 @@ class PolestarCoordinator(DataUpdateCoordinator[PolestarVehicleData]):
         """Delete a parking climate timer."""
         self._require_climate_timers("change")
         await self._record_timer_change("Delete climate timer", self.vehicle.delete_climate_timer(timer_id))
+        self._pending_climate_timer = None
         self._schedule_background_refresh("climate_timers")
 
     async def _record_timer_change(self, name: str, change: Awaitable[int]) -> int:
@@ -1961,8 +1968,22 @@ class PolestarCoordinator(DataUpdateCoordinator[PolestarVehicleData]):
         return attr in self._fetch_times()
 
     def climate_timer_in_slot(self, slot: int) -> ParkingClimateTimer | None:
-        """The timer whose index is ``slot`` (0-based), if any."""
-        return climate_timer_in_slot(self.data, slot)
+        """The timer whose index is ``slot`` (0-based), if any.
+
+        On a car with one timer this includes a change just sent that the timers read back don't show yet, so
+        that the next change is made on top of it.
+        """
+        stored = climate_timer_in_slot(self.data, slot)
+        pending = getattr(self, "_pending_climate_timer", None)
+        if slot != 0 or pending is None:
+            return stored
+        timer, deadline = pending
+        if time.monotonic() >= deadline or (stored is not None and same_climate_timer(stored, timer)):
+            self._pending_climate_timer = None
+            return stored
+        if stored is not None and stored.timer_id:
+            return replace(timer, timer_id=stored.timer_id)
+        return timer
 
     def first_free_climate_timer_slot(self) -> int | None:
         """The first empty timer slot (0-based), where the car puts a new timer; None when all are in use."""
@@ -1995,8 +2016,28 @@ class PolestarCoordinator(DataUpdateCoordinator[PolestarVehicleData]):
         self._require_climate_timers("set")
         self.check_climate_timer_allowed(timer)
         status = await self._record_timer_change(name, self.vehicle.set_climate_timer(timer))
+        if getattr(self, "climate_timer_slots", None) == 1:
+            sent = replace(timer, index=0, sync_status="pending")
+            self._pending_climate_timer = (sent, time.monotonic() + _CLIMATE_TIMER_PENDING_TTL)
+            self.async_update_listeners()
         self._schedule_background_refresh("climate_timers")
         return status
+
+    async def async_edit_climate_timer(self, now: datetime, **changes: Any) -> None:
+        """Change one thing about the timer of a car with one timer (see ``edited_climate_timer``).
+
+        One at a time, so that quick successive changes (several days) don't overwrite each other.
+        """
+        async with self._climate_timer_lock:
+            current = self.climate_timer_in_slot(0)
+            one_off = getattr(self.vehicle, "supports_one_off_climate_timers", None)
+            try:
+                timer = edited_climate_timer(current, now, new_repeats=one_off is False, **changes)
+            except ValueError as err:
+                raise HomeAssistantError(str(err)) from err
+            await self.async_set_climate_timer(
+                timer, name="Set climate timer" if current is None else "Change climate timer"
+            )
 
     async def async_set_climate_timer_settings(
         self, settings: ParkingClimateTimerSettings,
