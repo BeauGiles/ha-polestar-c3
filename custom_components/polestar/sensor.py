@@ -47,10 +47,6 @@ from polestar_api.models.battery import (
     ChargerPowerStatus,
     ChargingType,
 )
-from polestar_api.models.climate import (
-    ClimatizationRequestType,
-    ClimatizationRunningStatus,
-)
 from polestar_api.models.climatization import HeatingIntensity
 from polestar_api.models.ota import SoftwareState
 
@@ -77,6 +73,12 @@ from .utils import (
     reports_cold_battery,
     unavailable_reason_state,
     climate_minutes_remaining,
+    CLIMATE_ACTION_OPTIONS,
+    CLIMATE_REQUEST_TYPE_OPTIONS,
+    CLIMATE_RUNNING_STATUS_OPTIONS,
+    climate_action_state,
+    climate_request_type,
+    climate_running_status,
     enum_name,
     enum_options,
     serialize_charge_location,
@@ -613,16 +615,24 @@ SENSORS: tuple[PolestarSensorDescription, ...] = (
         icon="mdi:air-conditioner",
         translation_key="climate_running_status",
         device_class=SensorDeviceClass.ENUM,
-        options=enum_options(ClimatizationRunningStatus, exclude_unspecified=False),
-        value_fn=lambda d: enum_name(d.climate.running_status, allow_unspecified=True) if d.climate else None,
+        options=list(CLIMATE_RUNNING_STATUS_OPTIONS),
+        value_fn=lambda d: climate_running_status(d.climate),
     ),
     PolestarSensorDescription(
         key="climate_request_type",
         translation_key="climate_request_type",
         device_class=SensorDeviceClass.ENUM,
         entity_category=EntityCategory.DIAGNOSTIC,
-        options=enum_options(ClimatizationRequestType, exclude_unspecified=False),
-        value_fn=lambda d: enum_name(d.climate.request_type, allow_unspecified=True) if d.climate else None,
+        options=list(CLIMATE_REQUEST_TYPE_OPTIONS),
+        value_fn=lambda d: climate_request_type(d.climate),
+    ),
+    PolestarSensorDescription(
+        # A sensor as well as the Climate switch's action attribute, so History shows it.
+        key="climate_action",
+        translation_key="climate_action",
+        device_class=SensorDeviceClass.ENUM,
+        options=list(CLIMATE_ACTION_OPTIONS),
+        value_fn=lambda d: climate_action_state(d.climate),
     ),
     PolestarSensorDescription(
         key="climate_time_remaining",

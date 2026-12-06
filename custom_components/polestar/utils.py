@@ -271,24 +271,74 @@ _CLIMATE_ACTIONS = {
     "cooling": "cooling",
     "cooling_fast": "cooling",
     "ventilation_only": "ventilating",
-    "not_required": "not_required",
+    "not_required": "ventilating",
 }
+
+# The Climate running status, request type and action sensors' states.
+CLIMATE_RUNNING_STATUS_OPTIONS = ("undefined", "idle", "start_attempt", "active")
+CLIMATE_REQUEST_TYPE_OPTIONS = ("undefined", "now_from_hmi", "now_from_remote", "timer", "keep_climate")
+CLIMATE_ACTION_OPTIONS = ("off", "heating", "cooling", "ventilating")
+
+
+def _climate_running(climate: Any) -> bool:
+    return bool(climate is not None and getattr(climate, "is_active", False))
+
+
+def climate_running_status(climate: Any) -> str | None:
+    """``active``, ``start_attempt``, ``idle`` (off) or ``undefined`` (the car didn't say)."""
+    if climate is None:
+        return None
+    if _climate_running(climate):
+        return "active"
+    name = enum_name(getattr(climate, "running_status", None))
+    if name in ("start_attempt", "start_after_delay"):
+        return "start_attempt"
+    return "idle" if name else "undefined"
+
+
+def climate_request_type(climate: Any) -> str | None:
+    """What started the running climate (car, app, timer, keep climate); ``undefined`` while it is off."""
+    if climate is None:
+        return None
+    if climate_running_status(climate) not in ("active", "start_attempt"):
+        return "undefined"
+    name = enum_name(getattr(climate, "request_type", None))
+    return name if name in CLIMATE_REQUEST_TYPE_OPTIONS else "undefined"
 
 
 def climate_action(climate: Any) -> str | None:
-    """Heating, cooling, ventilating or not_required."""
+    """Heating, cooling or ventilating while the climate runs; ``None`` while it is off or the car didn't say."""
+    if not _climate_running(climate):
+        return None
     name = enum_name(getattr(climate, "heat_or_cool_action", None))
     return _CLIMATE_ACTIONS.get(name) if name else None
 
 
+def climate_action_state(climate: Any) -> str | None:
+    """The Climate action sensor: ``off``, or what the running climate is doing."""
+    if climate is None:
+        return None
+    if not _climate_running(climate):
+        return "off"
+    return climate_action(climate)
+
+
+def _iso(seconds: Any) -> str | None:
+    return datetime.fromtimestamp(seconds, tz=dt_util.UTC).isoformat() if isinstance(seconds, (int, float)) and seconds > 0 else None
+
+
 def climate_attributes(climate: Any) -> dict[str, Any]:
-    """Attributes for the Climate switch."""
+    """Attributes for the Climate switch.
+
+    ``start_reason``, ``action``, ``started_at`` and ``ends_at`` describe the running climate, so they are left
+    out while it is off. ``errors`` and ``warnings`` stay while the car reports them: they say why it stopped.
+    """
     if climate is None:
         return {}
-    attrs: dict[str, Any] = {
-        "runtime_left_minutes": getattr(climate, "time_remaining", None),
-        "start_reason": enum_name(getattr(climate, "request_type", None)),
-    }
+    attrs: dict[str, Any] = {"runtime_left_minutes": getattr(climate, "time_remaining", None)}
+    reason = climate_request_type(climate)
+    if reason and reason != "undefined":
+        attrs["start_reason"] = reason
     action = climate_action(climate)
     if action:
         attrs["action"] = action
@@ -298,9 +348,15 @@ def climate_attributes(climate: Any) -> dict[str, Any]:
     current = getattr(climate, "current_temperature_celsius", None)
     if current is not None:
         attrs["current_temperature"] = current
+    if _climate_running(climate) and (started := _iso(getattr(climate, "started_at", None))):
+        attrs["started_at"] = started
     end = climate_end_time(climate)
     if end is not None:
-        attrs["ends_at"] = datetime.fromtimestamp(end, tz=dt_util.UTC).isoformat()
+        attrs["ends_at"] = _iso(end)
+    for name in ("errors", "warnings"):
+        values = list(getattr(climate, name, None) or ())
+        if values:
+            attrs[name] = values
     return attrs
 
 

@@ -2,11 +2,12 @@
 
 from __future__ import annotations
 
+import logging
 from collections.abc import AsyncIterator
 from typing import TYPE_CHECKING
 
 from .. import grpc as grpc_call
-from ..codec import decode
+from ..codec import decode, decode_packed_varints
 from ..models.climate import (
     ClimatizationInfo,
     ClimatizationRequestType,
@@ -19,7 +20,33 @@ from ..models.common import VehicleRequest
 if TYPE_CHECKING:
     from ..connection import GrpcConnection
 
+_LOGGER = logging.getLogger(__name__)
+
 _RESPONSE_SCHEMA = {3: ("climate", "message")}
+
+# ParkingClimatization field 6, Ventilation: what the running climate is doing.
+# NEUTRAL is neither heating nor cooling, so the climate only moves air.
+_VENTILATION = {
+    1: HeatOrCoolAction.COOLING,
+    2: HeatOrCoolAction.HEATING,
+    3: HeatOrCoolAction.VENTILATION_ONLY,
+}
+
+# ParkingClimatization fields 4 and 5: ErrorType and WarningType (repeated).
+_ERRORS = {
+    1: "fuel_low",
+    2: "battery_low",
+    3: "not_connected_to_power",
+    4: "no_start_needed",
+    5: "service_required",
+    6: "temporarily_not_available",
+    7: "persistent_error_detected",
+    8: "reached_max_runtime",
+}
+_WARNINGS = {
+    1: "battery_low",
+    2: "run_time_nearing_limit",
+}
 
 
 class ClimateServiceClient:
@@ -48,7 +75,7 @@ class ClimateServiceClient:
             1: ClimatizationRequestType.NOW_FROM_HMI,
             2: ClimatizationRequestType.NOW_FROM_REMOTE,
             3: ClimatizationRequestType.TIMER,
-            4: ClimatizationRequestType.NO_REQUEST,
+            4: ClimatizationRequestType.KEEP_CLIMATE,
         }
         return mapping.get(value, ClimatizationRequestType.UNDEFINED)
 
@@ -70,9 +97,36 @@ class ClimateServiceClient:
         return int(seconds) if isinstance(seconds, int) and seconds > 0 else None
 
     @staticmethod
+    def _enum_list(value, names: dict[int, str], kind: str) -> tuple[str, ...]:
+        """Names for a repeated enum field (packed bytes, one number or several), skipping UNSPECIFIED."""
+        if isinstance(value, bytes):
+            numbers = decode_packed_varints(value)
+        elif isinstance(value, list):
+            numbers = [n for item in value for n in (decode_packed_varints(item) if isinstance(item, bytes) else [item])]
+        elif isinstance(value, int):
+            numbers = [value]
+        else:
+            return ()
+        result = []
+        for number in numbers:
+            if not number:
+                continue
+            name = names.get(number)
+            if name is None:
+                _LOGGER.debug("Unrecognised climate %s %s", kind, number)
+                name = f"{kind}_{number}"
+            if name not in result:
+                result.append(name)
+        return tuple(result)
+
+    @staticmethod
     def _infer_heat_or_cool_action(raw: dict) -> HeatOrCoolAction:
-        if raw.get(6):
-            return HeatOrCoolAction.VENTILATION_ONLY
+        """From the car's ventilation field (6); without it, compare the cabin and target temperatures."""
+        ventilation = raw.get(6)
+        if isinstance(ventilation, int) and ventilation in _VENTILATION:
+            return _VENTILATION[ventilation]
+        if ventilation:
+            _LOGGER.debug("Unrecognised climate ventilation %s", ventilation)
 
         current_temp = raw.get(7)
         requested_temp = raw.get(8)
@@ -106,6 +160,8 @@ class ClimateServiceClient:
             steering_wheel=cls._map_seat_heating(raw.get(13)),
             started_at=cls._timestamp_seconds(raw.get(14)),
             ending_at=cls._timestamp_seconds(raw.get(16)),
+            errors=cls._enum_list(raw.get(4), _ERRORS, "error"),
+            warnings=cls._enum_list(raw.get(5), _WARNINGS, "warning"),
         )
 
     @classmethod

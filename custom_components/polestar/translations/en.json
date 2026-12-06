@@ -411,28 +411,28 @@
         "name": "Climate request type",
         "state": {
           "undefined": "Not running",
-          "no_request": "No request",
-          "timer": "Timer",
           "now_from_hmi": "Now from car",
           "now_from_remote": "Now from remote",
-          "precleaning_from_hmi": "Pre-cleaning from car",
-          "precleaning_from_remote": "Pre-cleaning from remote",
-          "heater_from_hmi": "Heater from car"
+          "timer": "Timer",
+          "keep_climate": "Keep climate"
+        }
+      },
+      "climate_action": {
+        "name": "Climate action",
+        "state": {
+          "off": "Off",
+          "heating": "Heating",
+          "cooling": "Cooling",
+          "ventilating": "Ventilating"
         }
       },
       "climate_running_status": {
         "name": "Climate running status",
         "state": {
-          "undefined": "Not running",
-          "idle": "Idle",
+          "undefined": "Unknown",
+          "idle": "Not running",
           "start_attempt": "Start attempt",
-          "start_after_delay": "Start after delay",
-          "external_power_only": "External power only",
-          "active": "Active",
-          "active_with_precleaning": "Active with pre-cleaning",
-          "precleaning_only": "Pre-cleaning only",
-          "heater_active": "Heater active",
-          "delete_timer": "Delete timer"
+          "active": "Active"
         }
       },
       "climate_time_remaining": {
@@ -797,6 +797,198 @@
     }
   },
   "services": {
+    "start_climate": {
+      "name": "Start climate",
+      "description": "Starts parking climate now. The temperature and heating levels apply only on cars that let you set them remotely: a Polestar 2 ignores them and always uses 22°C.",
+      "fields": {
+        "vin": {
+          "name": "VIN",
+          "description": "The car's VIN. Use this or Entity, or target the car."
+        },
+        "entity_id": {
+          "name": "Entity",
+          "description": "Any of the car's entities. Use this or VIN, or target the car."
+        },
+        "temperature": {
+          "name": "Temperature",
+          "description": "Cabin temperature to reach. A Polestar 2 ignores it."
+        },
+        "front_left_seat": {
+          "name": "Front left seat heating",
+          "description": "Front left seat heating level. Only on cars that let you set it remotely (not a Polestar 2)."
+        },
+        "front_right_seat": {
+          "name": "Front right seat heating",
+          "description": "Front right seat heating level. Only on cars that let you set it remotely (not a Polestar 2)."
+        },
+        "rear_left_seat": {
+          "name": "Rear left seat heating",
+          "description": "Rear left seat heating level. Only on cars that let you set it remotely (not a Polestar 2)."
+        },
+        "rear_right_seat": {
+          "name": "Rear right seat heating",
+          "description": "Rear right seat heating level. Only on cars that let you set it remotely (not a Polestar 2)."
+        },
+        "steering_wheel": {
+          "name": "Steering wheel heating",
+          "description": "Steering wheel heating level. Only on cars that let you set it remotely (not a Polestar 2)."
+        }
+      }
+    },
+    "set_charge_timer": {
+      "name": "Set charging schedule",
+      "description": "Sets the car's charging schedule: when charging starts and stops while plugged in. Only the fields you give change.",
+      "fields": {
+        "vin": {
+          "name": "VIN",
+          "description": "The car's VIN. Use this or Entity, or target the car."
+        },
+        "entity_id": {
+          "name": "Entity",
+          "description": "Any of the car's entities. Use this or VIN, or target the car."
+        },
+        "start_time": {
+          "name": "Start",
+          "description": "When charging starts."
+        },
+        "stop_time": {
+          "name": "Stop",
+          "description": "When charging stops."
+        },
+        "enabled": {
+          "name": "Switched on",
+          "description": "Whether the schedule is on."
+        }
+      }
+    },
+    "clear_charge_timer": {
+      "name": "Clear charging schedule",
+      "description": "Removes the car's charging schedule, so it charges as soon as it is plugged in.",
+      "fields": {
+        "vin": {
+          "name": "VIN",
+          "description": "The car's VIN. Use this or Entity, or target the car."
+        },
+        "entity_id": {
+          "name": "Entity",
+          "description": "Any of the car's entities. Use this or VIN, or target the car."
+        }
+      }
+    },
+    "create_charge_location": {
+      "name": "Create charge location",
+      "description": "Saves the car's current position as a charge location with its own charging settings.",
+      "fields": {
+        "vin": {
+          "name": "VIN",
+          "description": "The car's VIN. Use this or Entity, or target the car."
+        },
+        "entity_id": {
+          "name": "Entity",
+          "description": "Any of the car's entities. Use this or VIN, or target the car."
+        },
+        "alias": {
+          "name": "Name",
+          "description": "Name of the charge location, e.g. Home."
+        },
+        "amp_limit": {
+          "name": "Charging current limit",
+          "description": "Most current to charge with here, in amps. 0 for no limit."
+        },
+        "minimum_soc": {
+          "name": "Minimum charge level",
+          "description": "The car charges to this level at once, before any schedule or optimised charging."
+        },
+        "optimised_charging": {
+          "name": "Optimised charging",
+          "description": "Let the car pick when to charge here."
+        }
+      }
+    },
+    "update_charge_location": {
+      "name": "Update charge location",
+      "description": "Changes a saved charge location. Only the fields you give change.",
+      "fields": {
+        "vin": {
+          "name": "VIN",
+          "description": "The car's VIN. Use this or Entity, or target the car."
+        },
+        "entity_id": {
+          "name": "Entity",
+          "description": "Any of the car's entities. Use this or VIN, or target the car."
+        },
+        "location_id": {
+          "name": "Location ID",
+          "description": "The location's id, from the Charge locations sensor's locations attribute."
+        },
+        "alias": {
+          "name": "Name",
+          "description": "New name of the charge location."
+        },
+        "amp_limit": {
+          "name": "Charging current limit",
+          "description": "Most current to charge with here, in amps. 0 for no limit."
+        },
+        "minimum_soc": {
+          "name": "Minimum charge level",
+          "description": "The car charges to this level at once, before any schedule or optimised charging."
+        },
+        "optimised_charging": {
+          "name": "Optimised charging",
+          "description": "Let the car pick when to charge here."
+        }
+      }
+    },
+    "delete_charge_location": {
+      "name": "Delete charge location",
+      "description": "Deletes a saved charge location.",
+      "fields": {
+        "vin": {
+          "name": "VIN",
+          "description": "The car's VIN. Use this or Entity, or target the car."
+        },
+        "entity_id": {
+          "name": "Entity",
+          "description": "Any of the car's entities. Use this or VIN, or target the car."
+        },
+        "location_id": {
+          "name": "Location ID",
+          "description": "The location's id, from the Charge locations sensor's locations attribute."
+        }
+      }
+    },
+    "schedule_ota": {
+      "name": "Schedule software update",
+      "description": "Schedules the downloaded software update to install later. The car must be parked and not in use when it starts.",
+      "fields": {
+        "vin": {
+          "name": "VIN",
+          "description": "The car's VIN. Use this or Entity, or target the car."
+        },
+        "entity_id": {
+          "name": "Entity",
+          "description": "Any of the car's entities. Use this or VIN, or target the car."
+        },
+        "delay_minutes": {
+          "name": "Delay",
+          "description": "Minutes from now until the installation starts. 0 starts it as soon as the car allows."
+        }
+      }
+    },
+    "cancel_ota": {
+      "name": "Cancel software update",
+      "description": "Cancels a scheduled software update.",
+      "fields": {
+        "vin": {
+          "name": "VIN",
+          "description": "The car's VIN. Use this or Entity, or target the car."
+        },
+        "entity_id": {
+          "name": "Entity",
+          "description": "Any of the car's entities. Use this or VIN, or target the car."
+        }
+      }
+    },
     "delete_climate_timer": {
       "name": "Delete climate timer",
       "description": "Deletes the parking climate timer in the targeted slot. Target a Climate timer switch or timer calendar."

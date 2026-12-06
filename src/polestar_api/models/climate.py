@@ -31,6 +31,7 @@ class ClimatizationRequestType(IntEnum):
     PRECLEANING_FROM_HMI = 5
     PRECLEANING_FROM_REMOTE = 6
     HEATER_FROM_HMI = 7
+    KEEP_CLIMATE = 8  # start reason 4: the car keeps the climate on after you leave it
 
 
 class HeatOrCoolAction(IntEnum):
@@ -62,6 +63,9 @@ class ClimatizationInfo(ProtoMessage, schema={
     steering_wheel: HeatingIntensity | None = None
     started_at: int | None = None
     ending_at: int | None = None
+    # Why the car refused or stopped the climate, and what it warns about ("battery_low", ...).
+    errors: tuple[str, ...] = ()
+    warnings: tuple[str, ...] = ()
 
     @property
     def is_active(self) -> bool:

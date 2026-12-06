@@ -43,9 +43,33 @@ def _enum_sensors() -> dict[str, tuple[str, bool]]:
 
 def test_every_enum_state_has_a_translation():
     sensors = _enum_sensors()
-    assert len(sensors) >= 8  # charging_status uses a combined list; test_charging_status_v2 checks it
+    assert len(sensors) >= 6  # charging_status and the climate sensors use fixed lists; see test_climate_state_lists
     for path in ("strings.json", "translations/en.json"):
         translated = json.loads((ROOT / path).read_text())["entity"]["sensor"]
         for key, (cls, exclude) in sensors.items():
             options = {m.name.lower() for m in _enum_class(cls) if not (exclude and m.name in _EXCLUDED)}
             assert set(translated[key]["state"]) == options, f"{path}: {key}"
+
+
+def test_climate_state_lists_are_translated():
+    import importlib.util
+    import sys
+    import types
+    from datetime import UTC
+
+    for name in ("homeassistant", "homeassistant.util", "homeassistant.util.dt"):
+        sys.modules.setdefault(name, types.ModuleType(name))
+    sys.modules["homeassistant.util.dt"].UTC = UTC
+    sys.modules["homeassistant.util"].dt = sys.modules["homeassistant.util.dt"]
+    spec = importlib.util.spec_from_file_location("polestar_utils_states", ROOT / "utils.py")
+    utils = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(utils)
+    lists = {
+        "climate_running_status": utils.CLIMATE_RUNNING_STATUS_OPTIONS,
+        "climate_request_type": utils.CLIMATE_REQUEST_TYPE_OPTIONS,
+        "climate_action": utils.CLIMATE_ACTION_OPTIONS,
+    }
+    for path in ("strings.json", "translations/en.json"):
+        translated = json.loads((ROOT / path).read_text())["entity"]["sensor"]
+        for key, options in lists.items():
+            assert set(translated[key]["state"]) == set(options), f"{path}: {key}"

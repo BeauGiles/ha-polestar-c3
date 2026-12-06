@@ -32,7 +32,7 @@ from polestar_api.models.charging import (
     TimeZoneOffset,
     TargetSocResponse,
 )
-from polestar_api.models.climate import ClimatizationInfo, ClimatizationRunningStatus
+from polestar_api.models.climate import ClimatizationInfo, ClimatizationRequestType, ClimatizationRunningStatus
 from polestar_api.models.climatization import HeatingIntensity
 from polestar_api.models.common import Location, ResponseStatusCode
 from polestar_api.models.connectivity import ConnectivityInfo
@@ -1098,6 +1098,7 @@ class PolestarCoordinator(DataUpdateCoordinator[PolestarVehicleData]):
         self.data = data
         if "climate" in changed:
             self._check_early_stop(data.climate)
+            self._reread_timers_after_timer_climate(previous, data)
         self.last_update_success = True
         if poll_is_active(data) or car_awake(data.availability):
             self._wake_streams()  # resubscribe parked streams now: something is happening
@@ -1625,6 +1626,24 @@ class PolestarCoordinator(DataUpdateCoordinator[PolestarVehicleData]):
             return False
         climate = self.data.climate if self.data else None
         return not _climate_starting_or_running(climate)
+
+    def _reread_timers_after_timer_climate(self, before: PolestarVehicleData, after: PolestarVehicleData) -> bool:
+        """Read the climate timers again when a climate a timer started has ended, while a one-off timer is on.
+
+        The car switches a one-off timer off once it has run; without this its switch and calendar showed it on
+        until the next timer read (up to 30 minutes). Returns whether a read was scheduled.
+        """
+        if not self.climate_timers:
+            return False
+        was, now = before.climate, after.climate
+        if was is None or now is None or not was.is_active or now.is_active:
+            return False
+        if was.request_type != ClimatizationRequestType.TIMER:
+            return False
+        if not any(timer.activated and not timer.repeat for timer in after.climate_timers or ()):
+            return False
+        self._schedule_background_refresh("climate_timers")
+        return True
 
     def _check_early_stop(self, climate: ClimatizationInfo | None) -> bool:
         """After an early stop: if the car now reports the climate starting or running, send the stop again

@@ -64,6 +64,7 @@ Reports of what works and what doesn't on your model are welcome. Please [open a
 | Engine coolant low | ✅ | ✅ |
 | Oil level (combustion cars) | ➖ | ◐ |
 | Climate active, status and time remaining | ✅ | ✅ |
+| Climate action (heating, cooling, ventilating) and why the car stopped or refused it | ✅ | ✅ |
 | Engine remote start status, why a start was refused | ➖ | 🧪 ◐ |
 | Cabin PM2.5 | ✅ | ✅ |
 | Air purification last cycle¹⁰ | ✅ | ✅ |
@@ -132,7 +133,7 @@ Reports of what works and what doesn't on your model are welcome. Please [open a
 
 | Platform | Examples |
 | --- | --- |
-| Sensor | State of charge, range, charging status, charger connection, Cold battery, climate status, odometer, service sensors, tyre pressures, software version, Connection, Vehicle info, Service plan (only when Polestar has one for the car), Car images, Last charging error, Last command, Air purification last cycle, Next climate timer (climate timers option) |
+| Sensor | State of charge, range, charging status, charger connection, Cold battery, climate status, Climate action, odometer, service sensors, tyre pressures, software version, Connection, Vehicle info, Service plan (only when Polestar has one for the car), Car images, Last charging error, Last command, Air purification last cycle, Next climate timer (climate timers option) |
 | Binary sensor | Online, In use, Any door open, Climate active, Engine coolant low, Plugged in, Charging schedule overridden, Alarm triggered, Tyre warning, Service required, 12V battery, Brake fluid, Washer fluid, Light status, Battery thermal event, doors, windows, bonnet, boot, charge port (not on a Polestar 2) |
 | Device tracker | Location, Parked location |
 | Lock | Lock, Boot lock |
@@ -213,7 +214,7 @@ A car that reports it is unreachable (power saving or no internet) for an hour i
 
 The integration registers services for the parts of the Polestar API that do not fit a single entity:
 
-- `polestar.start_climate`
+- `polestar.start_climate`: start the climate now. Its temperature and seat and steering wheel heating apply only on cars that let you set them remotely; a Polestar 2 ignores them and always uses 22°C.
 - `polestar.set_charge_timer`
 - `polestar.clear_charge_timer`
 - `polestar.create_charge_location`

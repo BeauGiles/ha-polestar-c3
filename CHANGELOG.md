@@ -6,7 +6,22 @@ Dates are 2026.
 
 ## Unreleased
 
+### Upgrading
+
+- The Climate switch's `action`, `start_reason`, `started_at` and `ends_at` attributes now describe the running climate only, and are left out while it is off. `action` is `heating`, `cooling` or `ventilating` (`not_required` became `ventilating`). Automations that read `action` while the climate is off see no attribute instead of the last value.
+- **Climate running status** shows Not running (`idle`) while the climate is off, and Unknown (`undefined`) only when the car doesn't say. Its states and **Climate request type**'s are the ones the car sends: `no_request` and the pre-cleaning and heater states are gone, and `keep_climate` is new.
+
+### Added
+
+- **Climate action** sensor: Off, Heating, Cooling or Ventilating, so History and the logbook show what the climate did. It is also the Climate switch's `action` attribute.
+- Climate switch attributes `started_at`, and `errors` and `warnings` while the car reports them: why it refused or stopped the climate (`battery_low`, `not_connected_to_power`, `reached_max_runtime` and so on) and what it warns about (`battery_low`, `run_time_nearing_limit`).
+- Names and descriptions for `start_climate`, the charging schedule, charge location and software update actions in **Developer tools → Actions**. `start_climate` says a Polestar 2 ignores its temperature.
+
 ### Fixed
+
+- The Climate switch's `action` read the car's ventilation field as "ventilating" whenever it was set, so a Polestar 2 showed `ventilating` all the time, even while off. It now reads it as the car means it: cooling, heating or neutral (fans only, shown as ventilating).
+- A climate started by the car's keep climate showed request type No request. It shows Keep climate.
+- When a climate a one-off timer started ends, the timers are read again, so the timer shows switched off at once instead of up to 30 minutes later.
 
 - The charging schedule shows a change the car hasn't confirmed yet, as the app does. A change made while the car was asleep showed the old time until the car woke, and changing the other end of the window in that time sent the old time back. Its switch's `sync_status` says `syncing` until the car has it.
 
