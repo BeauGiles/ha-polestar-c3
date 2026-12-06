@@ -4,8 +4,9 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from enum import IntEnum
+from typing import Annotated
 
-from ..wire import ProtoMessage
+from ..wire import Float32, ProtoMessage
 from .common import Timestamp
 
 class ColdBatteryStatus(IntEnum):
@@ -88,6 +89,24 @@ class ChargerPowerStatus(IntEnum):
 
 
 @dataclass(frozen=True)
+class DischargeInfo(ProtoMessage, schema={
+    1: "energy_available_kwh",
+    2: "energy_available_increase_kwh",
+    3: "power_limit_kw",
+}):
+    """C3 Battery.DischargeInfo (battery field 27): what a cold battery can give now.
+
+    The energy the battery can deliver now, how much more it will once it has warmed up, and the
+    discharge power limit. Three floats, as in the Polestar and Volvo apps' Battery classes; thanks to
+    Hisingen (NicolasKheirallah/Hisingen) for the units and for confirming it on real messages.
+    """
+
+    energy_available_kwh: Annotated[float, Float32] = 0.0
+    energy_available_increase_kwh: Annotated[float, Float32] = 0.0
+    power_limit_kw: Annotated[float, Float32] = 0.0
+
+
+@dataclass(frozen=True)
 class Battery(ProtoMessage, schema={
     1: "timestamp",
     2: "charge_level",
@@ -115,6 +134,7 @@ class Battery(ProtoMessage, schema={
     24: "consumption_pct_auto",
     25: "consumption_pct_since_charge",
     26: "charger_power_status",
+    27: "discharge_info",
     28: "charging_status_v2",
     30: "cold_battery_status",
 }):
@@ -144,6 +164,7 @@ class Battery(ProtoMessage, schema={
     consumption_pct_auto: float = 0.0
     consumption_pct_since_charge: float = 0.0
     charger_power_status: ChargerPowerStatus = ChargerPowerStatus.UNSPECIFIED
+    discharge_info: DischargeInfo | None = None
     charging_status_v2: ChargingStatusV2 = ChargingStatusV2.UNSPECIFIED
     cold_battery_status: ColdBatteryStatus = ColdBatteryStatus.UNSPECIFIED
 

@@ -64,6 +64,7 @@ Reports of what works and what doesn't on your model are welcome. Please [open a
 | Light status: on when any light has failed, with one attribute per light the car reports (`ok`, `failure` or `unknown`): turn indicators, beams, fog, brake, position, daytime running, registration plate and, where the car has them, reverse, cornering, concealable headlamp and side marker lights | ✅ | ✅ |
 | Battery thermal event⁸ | 🧪 | 🧪 |
 | Cold battery status⁹ | ◐ | ◐ |
+| Battery energy available, energy gain when warm, discharge power limit⁹ | 🧪 ◐ | 🧪 ◐ |
 | Engine coolant low | ✅ | ✅ |
 | Oil level (combustion cars) | ➖ | ◐ |
 | Climate active, status and time remaining | ✅ | ✅ |
