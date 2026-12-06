@@ -39,6 +39,7 @@ TO_REDACT = {
     "vin",
     "battery_pack_serial_number",
     "visual_id",
+    "grid_operator_inverter_number",
     "registration_plate",
     "nickname",
 }

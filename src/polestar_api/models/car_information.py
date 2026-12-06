@@ -99,6 +99,62 @@ class ParkingHeatingType(IntEnum):
     ELECTRICAL = 3
 
 
+class InfotainmentType(IntEnum):
+    UNSPECIFIED = 0
+    NONE = 1
+    MCA_SENSUS = 2
+    SPA_CMA_SENSUS = 3
+    ANDROID = 4
+    GEELY_ANDROID = 5
+
+
+class InCarAccountLinkingType(IntEnum):
+    UNSPECIFIED = 0
+    NONE = 1
+    MCA_SENSUS_QR = 2
+    SPA_CMA_SENSUS_QR = 3
+    SPA_CMA_ANDROID_QR = 4
+    SPA2_ANDROID_LOGIN = 5
+    SPA2_ANDROID_QR = 6
+    GEELY_ANDROID_QR = 7
+    ZEEKR_ANDROID_QR = 8
+    SPA3_ANDROID_QR = 9
+
+
+class Brand(IntEnum):
+    UNSPECIFIED = 0
+    VOLVO = 1
+    POLESTAR = 2
+
+
+class RemoteParkingAssistanceType(IntEnum):
+    UNSPECIFIED = 0
+    NONE = 1
+    FULL = 2
+    STRAIGHT_PARKING_ASSISTANCE_WITH_AUTO_BRAKE = 3
+
+
+class ExteriorNfcReaderLocation(IntEnum):
+    UNSPECIFIED = 0
+    NONE = 1
+    DOOR_HANDLE = 2
+    B_PILLAR = 3
+
+
+class ChargeTimerType(IntEnum):
+    UNSPECIFIED = 0
+    NONE = 1
+    GLOBAL = 2
+    LOCATION_BASED = 3
+
+
+class RemoteUnlockType(IntEnum):
+    UNSPECIFIED = 0
+    NONE = 1
+    TRUNK = 2
+    DIRECT = 3
+
+
 @dataclass(frozen=True)
 class Propulsion(ProtoMessage, schema={
     1: "drivetrain_type",
@@ -120,14 +176,128 @@ class DigitalKey(ProtoMessage, schema={1: "type"}):
 
 
 @dataclass(frozen=True)
+class BidirectionalChargingTransferLimitSettings(ProtoMessage, schema={
+    1: "supports_transfer_limit_settings",
+    2: "percentage_min_limit",
+    3: "percentage_max_limit",
+}):
+    supports_transfer_limit_settings: bool = False
+    percentage_min_limit: int = 0
+    percentage_max_limit: int = 0
+
+
+@dataclass(frozen=True)
+class BidirectionalCharging(ProtoMessage, schema={
+    1: "supports_ac",
+    2: "supports_dc",
+    3: "grid_operator_inverter_number",
+    4: "transfer_limit_settings",
+}):
+    supports_ac: bool = False
+    supports_dc: bool = False
+    grid_operator_inverter_number: str = ""
+    transfer_limit_settings: BidirectionalChargingTransferLimitSettings | None = None
+
+
+@dataclass(frozen=True)
+class ParkingClimatizationCompartmentTemperatureSettings(ProtoMessage, schema={
+    1: "supports_compartment_temperature_settings",
+    2: "max_limit",
+    3: "min_limit",
+}):
+    supports_compartment_temperature_settings: bool = False
+    max_limit: int = 0
+    min_limit: int = 0
+
+
+@dataclass(frozen=True)
+class Infotainment(ProtoMessage, schema={
+    6: "type",
+    9: "supports_safety_coach",
+}):
+    type: InfotainmentType = InfotainmentType.UNSPECIFIED
+    supports_safety_coach: bool = False
+
+
+@dataclass(frozen=True)
+class AccountLinking(ProtoMessage, schema={
+    1: "supports_account_linking",
+    2: "in_car_account_linking_type",
+}):
+    supports_account_linking: bool = False
+    in_car_account_linking_type: InCarAccountLinkingType = InCarAccountLinkingType.UNSPECIFIED
+
+
+@dataclass(frozen=True)
+class Notification(ProtoMessage, schema={
+    1: "supports_unlocked_reminder",
+    2: "supports_windows_left_open_reminder",
+    3: "supports_charging_completed",
+    4: "supports_charging_interrupted",
+    5: "supports_charging_plug_in_reminder",
+    6: "supports_climate_interrupted",
+    7: "supports_climate_warning",
+    8: "supports_engine_remote_start_interrupted",
+    9: "supports_theft_notification",
+    10: "supports_occupant_presence_reminder",
+    11: "supports_climate_error_not_started",
+    12: "supports_battery_thermal_event_warning",
+    13: "supports_cold_battery_while_parked_warning",
+    14: "supports_critical_low_charge_level_warning",
+}):
+    supports_unlocked_reminder: bool = False
+    supports_windows_left_open_reminder: bool = False
+    supports_charging_completed: bool = False
+    supports_charging_interrupted: bool = False
+    supports_charging_plug_in_reminder: bool = False
+    supports_climate_interrupted: bool = False
+    supports_climate_warning: bool = False
+    supports_engine_remote_start_interrupted: bool = False
+    supports_theft_notification: bool = False
+    supports_occupant_presence_reminder: bool = False
+    supports_climate_error_not_started: bool = False
+    supports_battery_thermal_event_warning: bool = False
+    supports_cold_battery_while_parked_warning: bool = False
+    supports_critical_low_charge_level_warning: bool = False
+
+
+@dataclass(frozen=True)
+class Trips(ProtoMessage, schema={
+    1: "reports_electric_consumption",
+    2: "reports_electric_regeneration",
+    3: "reports_fuel_consumption",
+}):
+    reports_electric_consumption: bool = False
+    reports_electric_regeneration: bool = False
+    reports_fuel_consumption: bool = False
+
+
+@dataclass(frozen=True)
+class Restricted(ProtoMessage, schema={
+    5: "has_tyre_pressure_id_bug",
+    6: "consumer_software_version",
+}):
+    has_tyre_pressure_id_bug: bool = False
+    consumer_software_version: str = ""
+
+
+@dataclass(frozen=True)
 class TargetChargeLevelSettings(ProtoMessage, schema={
     2: "percentage_min_limit",
     3: "supports_target_charge_level_presets",
+    1: "supports_target_charge_level_settings",
+    4: "supports_target_charge_level_preset_longdrive",
+    5: "target_charge_level_preset_daily_level",
+    6: "supports_target_charge_level_preset_daily",
 }):
     """The lowest target charge level the car accepts, and whether the app offers the daily / long drive presets."""
 
     percentage_min_limit: int = 0
     supports_target_charge_level_presets: bool = False
+    supports_target_charge_level_settings: bool = False
+    supports_target_charge_level_preset_longdrive: bool = False
+    target_charge_level_preset_daily_level: int = 0
+    supports_target_charge_level_preset_daily: bool = False
 
 
 @dataclass(frozen=True)
@@ -149,6 +319,28 @@ class ChargingCapabilities(ProtoMessage, schema={
     36: "supports_automatic_fast_charging_battery_preconditioning",
     37: "supports_remote_manual_fast_charging_battery_preconditioning",
     41: "remote_manual_fast_charging_battery_preconditioning_duration",
+    1: "supports_charging_functions",
+    3: "battery_pack_serial_number",
+    4: "supports_battery_optimised_charging",
+    5: "reports_charge_level_while_charging",
+    7: "reports_electric_range",
+    10: "charge_timer_type",
+    11: "supports_global_charge_timer",
+    12: "supports_charge_locations_charge_timer",
+    13: "max_number_of_timers_per_location",
+    14: "supports_charge_locations_charge_timer_weekdays_selection",
+    15: "supports_charge_now",
+    17: "supports_charge_locations_departure_time",
+    18: "charging_max_number_of_departure_times_per_location",
+    22: "supports_battery_passport",
+    23: "supports_charge_locations_departure_time_weekdays_selection",
+    25: "charge_locations_min_charge_level_max_limit",
+    27: "supports_charge_locations_departure_time_min_charge_level_setting",
+    28: "supports_charge_locations_charge_timer_min_charge_level_setting",
+    30: "supports_plug_and_charge_remote_toggle",
+    31: "supports_vector_based_charging",
+    32: "vector_based_charging_max_number_of_elements",
+    40: "bidirectional_charging",
 }):
     """What the car supports for charging.
 
@@ -169,6 +361,28 @@ class ChargingCapabilities(ProtoMessage, schema={
     supports_automatic_fast_charging_battery_preconditioning: bool = False
     supports_remote_manual_fast_charging_battery_preconditioning: bool = False
     remote_manual_fast_charging_battery_preconditioning_duration: Duration | None = None
+    supports_charging_functions: bool = False
+    battery_pack_serial_number: str = ""
+    supports_battery_optimised_charging: bool = False
+    reports_charge_level_while_charging: bool = False
+    reports_electric_range: bool = False
+    charge_timer_type: ChargeTimerType = ChargeTimerType.UNSPECIFIED
+    supports_global_charge_timer: bool = False
+    supports_charge_locations_charge_timer: bool = False
+    max_number_of_timers_per_location: int = 0
+    supports_charge_locations_charge_timer_weekdays_selection: bool = False
+    supports_charge_now: bool = False
+    supports_charge_locations_departure_time: bool = False
+    charging_max_number_of_departure_times_per_location: int = 0
+    supports_battery_passport: bool = False
+    supports_charge_locations_departure_time_weekdays_selection: bool = False
+    charge_locations_min_charge_level_max_limit: int = 0
+    supports_charge_locations_departure_time_min_charge_level_setting: bool = False
+    supports_charge_locations_charge_timer_min_charge_level_setting: bool = False
+    supports_plug_and_charge_remote_toggle: bool = False
+    supports_vector_based_charging: bool = False
+    vector_based_charging_max_number_of_elements: int = 0
+    bidirectional_charging: BidirectionalCharging | None = None
 
 
 @dataclass(frozen=True)
@@ -206,6 +420,11 @@ class ParkingClimatizationCapabilities(ProtoMessage, schema={
     13: "timers",
     15: "rear_seats_setting_levels",
     16: "steering_wheel_setting_levels",
+    4: "has_limited_cooling_on_direct_start_when_unplugged",
+    6: "compartment_temperature_settings",
+    7: "supports_direct_start_settings",
+    12: "supports_front_seats_and_steering_wheel_automatic",
+    14: "supports_front_seats_ventilation_settings",
 }):
     """What the car lets the app set for parking climate (mdapi ParkingClimatization).
 
@@ -225,6 +444,11 @@ class ParkingClimatizationCapabilities(ProtoMessage, schema={
     timers: ParkingClimatizationTimers | None = None
     rear_seats_setting_levels: int = 0
     steering_wheel_setting_levels: int = 0
+    has_limited_cooling_on_direct_start_when_unplugged: bool = False
+    compartment_temperature_settings: ParkingClimatizationCompartmentTemperatureSettings | None = None
+    supports_direct_start_settings: bool = False
+    supports_front_seats_and_steering_wheel_automatic: bool = False
+    supports_front_seats_ventilation_settings: bool = False
 
 
 @dataclass(frozen=True)
@@ -236,6 +460,8 @@ class LocksCapabilities(ProtoMessage, schema={
     8: "reports_key_fob_battery_level",
     9: "remote_lock_unlock_requires_wakeup",
     10: "supports_trunk_unlock",
+    2: "unlock_type",
+    3: "unlock_duration_seconds",
 }):
     """What the car supports for locks, windows and roof. A feature the car does not send is not supported."""
 
@@ -246,6 +472,8 @@ class LocksCapabilities(ProtoMessage, schema={
     reports_key_fob_battery_level: bool = False
     remote_lock_unlock_requires_wakeup: bool = False
     supports_trunk_unlock: bool = False
+    unlock_type: RemoteUnlockType = RemoteUnlockType.UNSPECIFIED
+    unlock_duration_seconds: int = 0
 
     @property
     def supports_reduced_alarm_lock(self) -> bool | None:
@@ -260,6 +488,8 @@ class AirPurificationCapabilities(ProtoMessage, schema={
     1: "supports_remote_start",
     2: "supports_internal_measurement",
     3: "supports_external_measurement",
+    7: "supports_fixed_runtime",
+    8: "fixed_runtime_minutes",
 }):
     """What the car can do for air purification. Cars without the feature (a Polestar 2 without the
     Plus pack) do not send this message at all."""
@@ -267,6 +497,8 @@ class AirPurificationCapabilities(ProtoMessage, schema={
     supports_remote_start: bool = False
     supports_internal_measurement: bool = False
     supports_external_measurement: bool = False
+    supports_fixed_runtime: bool = False
+    fixed_runtime_minutes: int = 0
 
     @property
     def any_supported(self) -> bool:
@@ -307,6 +539,27 @@ class CarDetails(ProtoMessage, schema={
     46: "driver_side",
     86: "supports_pilot_assist",
     92: "software_installed_at",
+    2: "brand",
+    17: "parking_assistance_type",
+    21: "reports_avg_fuel_consumption",
+    22: "reports_avg_speed",
+    24: "reports_fuel_range",
+    38: "account_linking",
+    42: "infotainment",
+    45: "is_co_dev",
+    47: "visual_id",
+    51: "notification",
+    52: "reports_avg_fuel_consumption_last_trip",
+    53: "reports_avg_speed_last_trip",
+    60: "supports_send_navigation_destination",
+    61: "supports_navigated_pilot_assist",
+    62: "supports_cloud_based_ota_download_consent",
+    63: "trips",
+    66: "supports_remote_internet_activation",
+    68: "exterior_nfc_reader_location",
+    74: "restricted",
+    78: "has_hugin_core_electrical_architecture",
+    79: "supports_device_pairing",
 }):
     """Identity of a car. ``vehicle_type_name`` is the model name, e.g. ``Polestar 4``."""
 
@@ -346,6 +599,27 @@ class CarDetails(ProtoMessage, schema={
     gross_vehicle_weight_rating: Annotated[float, Float32] = 0.0  # kg: 2600 on a Polestar 2, 2650 on an XC40
     driver_side: DriverSide = DriverSide.UNSPECIFIED
     supports_pilot_assist: bool = False
+    brand: Brand = Brand.UNSPECIFIED
+    parking_assistance_type: RemoteParkingAssistanceType = RemoteParkingAssistanceType.UNSPECIFIED
+    reports_avg_fuel_consumption: bool = False
+    reports_avg_speed: bool = False
+    reports_fuel_range: bool = False
+    account_linking: AccountLinking | None = None
+    infotainment: Infotainment | None = None
+    is_co_dev: bool = False
+    visual_id: str = ""
+    notification: Notification | None = None
+    reports_avg_fuel_consumption_last_trip: bool = False
+    reports_avg_speed_last_trip: bool = False
+    supports_send_navigation_destination: bool = False
+    supports_navigated_pilot_assist: bool = False
+    supports_cloud_based_ota_download_consent: bool = False
+    trips: Trips | None = None
+    supports_remote_internet_activation: bool = False
+    exterior_nfc_reader_location: ExteriorNfcReaderLocation = ExteriorNfcReaderLocation.UNSPECIFIED
+    restricted: Restricted | None = None
+    has_hugin_core_electrical_architecture: bool = False
+    supports_device_pairing: bool = False
 
 
 @dataclass(frozen=True)
