@@ -138,7 +138,7 @@
         "name": "Light status"
       },
       "low_voltage_battery": {
-        "name": "12V battery"
+        "name": "12V battery status"
       },
       "service_required": {
         "name": "Service required"

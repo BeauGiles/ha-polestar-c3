@@ -137,7 +137,7 @@ Reports of what works and what doesn't on your model are welcome. Please [open a
 | Platform | Examples |
 | --- | --- |
 | Sensor | State of charge, range, charging status, charger connection, Cold battery, climate status, Climate action, odometer, service sensors, tyre pressures, software version, Connection, Vehicle info, Service plan (only when Polestar has one for the car), Car images, Last charging error, Last command, Air purification last cycle, Next climate timer (climate timers option) |
-| Binary sensor | Online, In use, Any door open, Climate active, Engine coolant low, Plugged in, Charging schedule overridden, Alarm triggered, Tyre warning, Service required, 12V battery, Brake fluid, Washer fluid, Light status, Battery thermal event, doors, windows, bonnet, boot, charge port (not on a Polestar 2) |
+| Binary sensor | Online, In use, Any door open, Climate active, Engine coolant low, Plugged in, Charging schedule overridden, Alarm triggered, Tyre warning, Service required, 12V battery status, Brake fluid, Washer fluid, Light status, Battery thermal event, doors, windows, bonnet, boot, charge port (not on a Polestar 2) |
 | Device tracker | Location, Parked location |
 | Lock | Lock, Boot lock |
 | Switch | Climate, Charging, Charging schedule, Air purification, Climate timer 1 to 8 (climate timers option), repeat weekly and days (cars with one timer) |

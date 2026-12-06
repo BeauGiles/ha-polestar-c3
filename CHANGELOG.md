@@ -4,6 +4,12 @@ All notable changes to Polestar C3 (domain `polestar`), the Home Assistant integ
 
 Dates are 2026.
 
+## Unreleased
+
+### Changed
+
+- The **12V battery** problem sensor is now called **12V battery status**, so it reads OK when the battery is fine. Existing entity IDs stay the same.
+
 ## 0.7.0 (6 December)
 
 Everything since 0.6.10, gathered from the 0.6.11 and 0.7.0 betas.
