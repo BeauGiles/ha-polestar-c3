@@ -4,6 +4,12 @@ All notable changes to Polestar C3 (domain `polestar`), the Home Assistant integ
 
 Dates are 2026.
 
+## Unreleased
+
+### Changed
+
+- **Climate running status** moved to the diagnostic entities, next to Climate request type. The Climate switch, Climate active and Climate action show the same thing on the device page. Its entity ID and states don't change.
+
 ## 0.7.0b2 (6 December)
 
 Changes since 0.7.0b1.
