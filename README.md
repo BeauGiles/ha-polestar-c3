@@ -239,7 +239,7 @@ Using Claude, Gemini or Home Assistant Assist with the timers and climate: see [
 
 ## Notifications and Live Activities
 
-Example automations for a charging and a climate (preconditioning) Live Activity on iOS and Android: see [example-live-activities.md](example-live-activities.md). Example dashboard cards are in [example-dashboard-cards.md](example-dashboard-cards.md).
+Example automations for a charging and a climate (preconditioning) Live Activity on iOS and Android: see [docs/live-activities.md](docs/live-activities.md). Example dashboard cards are in [example-dashboard-cards.md](example-dashboard-cards.md).
 
 ## FAQ
 
