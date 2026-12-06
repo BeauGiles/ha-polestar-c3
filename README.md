@@ -219,13 +219,13 @@ A car that reports it is unreachable (power saving or no internet) for an hour i
 The integration registers services for the parts of the Polestar API that do not fit a single entity:
 
 - `polestar.start_climate`: start the climate now. Its temperature and seat and steering wheel heating apply only on cars that let you set them remotely; a Polestar 2 ignores them and always uses 22°C.
-- `polestar.set_charge_timer`
-- `polestar.clear_charge_timer`
-- `polestar.create_charge_location`
-- `polestar.update_charge_location`
-- `polestar.delete_charge_location`
-- `polestar.schedule_ota`
-- `polestar.cancel_ota`
+- `polestar.set_charge_timer`: set the charging schedule: when charging starts and stops while plugged in. Only the fields you give change.
+- `polestar.clear_charge_timer`: remove the charging schedule, so the car charges as soon as it is plugged in.
+- `polestar.create_charge_location`: save the car's current position as a charge location with its own charging settings.
+- `polestar.update_charge_location`: change a saved charge location. Only the fields you give change.
+- `polestar.delete_charge_location`: delete a saved charge location.
+- `polestar.schedule_ota`: schedule the downloaded software update to install later. The car must be parked and not in use when it starts.
+- `polestar.cancel_ota`: cancel a scheduled software update.
 - `polestar.set_climate_timer`: add a new timer (target the car, or any of its entities such as a Climate timer switch): ready time (when you plan to leave; the car is ready by then), days, repeat weekly (off runs it once, on the next of the days) and on or off. It always adds, in the car's first empty slot (the car puts a new timer there whichever slot it's sent), and says so when all slots are in use.
 - `polestar.change_climate_timer`: change a timer in place (target its Climate timer switch or timer calendar). Give only what changes: ready time, days, repeat weekly, on or off. On a car with one timer slot (a Polestar 4), this is how its timer changes, as `set_climate_timer` only adds.
 - `polestar.delete_climate_timer`: target a Climate timer switch or timer calendar, or give a `timer_id`
