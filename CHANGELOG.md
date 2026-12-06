@@ -9,7 +9,7 @@ Dates are 2026.
 ### Changed
 
 - Timer calendars use the clock calendar icon.
-- README feature table: Weather condition, air quality and the timer calendars are marked supported on both cars; saved charge locations are marked experimental (the Polestar 2 has none to test with); Last command and Car images read the same as in the other C3 integration.
+- README feature table: Weather condition, air quality and the timer calendars are marked supported on both cars; saved charge locations are marked experimental (the Polestar 2 has none to test with).
 - `set_climate_timer` always adds a new timer, in the car's first empty slot, and says so when all slots are in use. Target the car, or any of its entities (a Climate timer switch, say): the target only says which car. It used to replace the timer in the targeted switch's slot, and a new timer sent to an empty slot landed in the car's first free slot anyway (the car does that). To change a timer, use the new `change_climate_timer`. An assistant such as Assist or Claude can now add a timer without finding a hidden empty slot.
 - New `change_climate_timer` action: changes the timer of a Climate timer switch or timer calendar in place, only the fields given (ready time, days, repeat, on or off). Last command shows it as "Change climate timer". On a one-slot car (Polestar 4) it's how the timer changes.
 - The `set_climate_timer` **Ready at** field reads "When you plan to leave. The car is ready by then.", as the Polestar app asks it.
