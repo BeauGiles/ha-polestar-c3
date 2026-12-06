@@ -13,7 +13,7 @@ For a dashboard, use [Volvo Car Card](https://github.com/BeauGiles/ha-volvo-card
 > [!WARNING]
 > **Unofficial and unsupported.** This is a community project. It is **not made, endorsed or supported by Polestar or Volvo Cars**. It uses the same private services as the Polestar app, not an official API, and they can change or be blocked at any time without notice.
 >
-> **Check the official option first.** If you live in Austria, Belgium, Luxembourg, Denmark, Estonia, Finland, France, Germany, Iceland, Ireland, Italy, Latvia, Lithuania, the Netherlands, Norway, Portugal, Spain or Sweden, Polestar offers an official [Data Portal](https://data-portal.polestar.com). Use that if it meets your needs. Use this integration only where it isn't available or doesn't offer what you need.
+> **Check the official option first.** If you live in Austria, Belgium, Luxembourg, Denmark, Estonia, Finland, France, Germany, Iceland, Ireland, Italy, Latvia, Lithuania, the Netherlands, Norway, Portugal, Spain or Sweden, Polestar offers an official [Data Portal](https://data-portal.polestar.com). It is read only. Use it if reading your car's data is all you need. Use this integration where it isn't available, or if you want to control the car.
 
 > [!NOTE]
 > **Why "Polestar C3"?** The name tells this integration apart from the web-based GraphQL [Polestar API](https://github.com/pypolestar/polestar_api) integration (`polestar_api`). This one uses the C3 gRPC services that the Polestar app itself uses, which is why it has live streams, command results and the car's own capability flags. You do not need `polestar_api` alongside it.
@@ -309,4 +309,6 @@ This project is independent. It is not affiliated with, authorised by, endorsed 
 
 ### Official options
 
-If you live in Austria, Belgium, Luxembourg, Denmark, Estonia, Finland, France, Germany, Iceland, Ireland, Italy, Latvia, Lithuania, the Netherlands, Norway, Portugal, Spain or Sweden, you can use Polestar's official [Data Portal](https://data-portal.polestar.com). This integration exists for people outside those countries, or who need something the official option doesn't provide.
+If you live in Austria, Belgium, Luxembourg, Denmark, Estonia, Finland, France, Germany, Iceland, Ireland, Italy, Latvia, Lithuania, the Netherlands, Norway, Portugal, Spain or Sweden, you can use Polestar's official [Data Portal](https://data-portal.polestar.com). This integration exists for people outside those countries, or who need something the official option doesn't provide. The Data Portal is read only, so it can't lock, unlock, start climate or change a timer.
+
+There is also an archived Home Assistant integration for the Data Portal, [lvlie/ha_polestar-data-portal](https://github.com/lvlie/ha_polestar-data-portal) (MIT). Its author no longer owns a Polestar and offered to hand it over, so it is a starting point for anyone who wants to pick it up.
