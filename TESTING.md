@@ -24,6 +24,7 @@ These need only an XC40 Recharge or a Polestar 2, and will be ticked off first.
 | Battery thermal event | Any | Tell us if this sensor ever turns on, and what the car showed. |
 | Manual battery preconditioning | Cars that show a Start preconditioning button in the app (the Polestar 3 on software later than 3.2.12, newer cars) | Not built yet ([#148](https://github.com/BeauGiles/ha-polestar-c3/issues/148)). Download the diagnostics and tell us what `supports_remote_manual_fast_charging_battery_preconditioning` says in the car record's charging section, and whether the app shows the button. |
 | 12V battery level | A Polestar 3 or 4 | Not built yet ([#153](https://github.com/BeauGiles/ha-polestar-c3/issues/153)). Attach the diagnostics download and say what the app or another tool shows for the 12V battery at the same time. |
+| China region | A Polestar 2 or other C3 car with a China account | Not built yet ([#158](https://github.com/BeauGiles/ha-polestar-c3/issues/158)). China accounts use a different discovery host, so they can't connect today. Tell us if you can test a branch. The Polestar 4 in China uses a different backend and won't work either way. |
 
 ## Confirmed
 
