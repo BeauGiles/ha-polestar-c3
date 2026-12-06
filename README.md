@@ -241,7 +241,7 @@ Using Claude, Gemini or Home Assistant Assist with the timers and climate: see [
 
 ## Notifications and Live Activities
 
-Example automations for a charging and a climate (preconditioning) Live Activity on iOS and Android: see [docs/live-activities.md](docs/live-activities.md). For a ready-made dashboard, use the [Dashboard card](#dashboard-card) above. Hand-built mushroom-card examples, for people who prefer to build their own, are in [docs/dashboard-cards.md](docs/dashboard-cards.md).
+Example automations for a charging and a climate (preconditioning) Live Activity on iOS and Android: see [docs/live-activities.md](docs/live-activities.md).
 
 ## FAQ
 
