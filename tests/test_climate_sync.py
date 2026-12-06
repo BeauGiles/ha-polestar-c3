@@ -210,7 +210,21 @@ def test_light_status_adds_the_newer_light_list(utils):
     assert attrs["rear_left_fog_light"] == "ok"
     assert attrs["right_low_beam"] == "ok"
     assert not any("any" in key.split("_") for key in attrs)
+    # Lights the newer list leaves unspecified aren't listed, unless the older list already named them.
+    assert "right_reverse_light" not in attrs and "left_concealable_headlamp" not in attrs
     assert health.any_light_failure is True
+
+
+def test_unspecified_lights_in_the_newer_list_are_left_out_but_older_ones_stay(utils):
+    from polestar_api.models.health import ExteriorLightWarning, Health, LightWarnings
+
+    health = Health(
+        brake_light_center_warning=ExteriorLightWarning.UNSPECIFIED,
+        light_warnings=LightWarnings(brake_light_center=ExteriorLightWarning.UNSPECIFIED),
+    )
+    attrs = utils.light_attributes(health)
+    assert attrs["center_brake_light"] == "unknown"
+    assert "left_reverse_light" not in attrs
 
 
 def test_a_failure_only_the_newer_list_reports_counts(utils):
