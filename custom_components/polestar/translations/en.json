@@ -780,6 +780,30 @@
       },
       "climate_timer_single": {
         "name": "Climate timer"
+      },
+      "climate_timer_repeat": {
+        "name": "Climate timer repeat weekly"
+      },
+      "climate_timer_monday": {
+        "name": "Climate timer Monday"
+      },
+      "climate_timer_tuesday": {
+        "name": "Climate timer Tuesday"
+      },
+      "climate_timer_wednesday": {
+        "name": "Climate timer Wednesday"
+      },
+      "climate_timer_thursday": {
+        "name": "Climate timer Thursday"
+      },
+      "climate_timer_friday": {
+        "name": "Climate timer Friday"
+      },
+      "climate_timer_saturday": {
+        "name": "Climate timer Saturday"
+      },
+      "climate_timer_sunday": {
+        "name": "Climate timer Sunday"
       }
     },
     "time": {
@@ -788,6 +812,9 @@
       },
       "charge_timer_stop": {
         "name": "Charging schedule end"
+      },
+      "climate_timer_departure": {
+        "name": "Climate timer departure time"
       }
     },
     "update": {
