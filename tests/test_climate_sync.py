@@ -9,7 +9,12 @@ from pathlib import Path
 
 import pytest
 
-from polestar_api.models.climate import ClimatizationInfo, ClimatizationRequestType, HeatOrCoolAction
+from polestar_api.models.climate import (
+    ClimatizationInfo,
+    ClimatizationRequestType,
+    ClimatizationRunningStatus,
+    HeatOrCoolAction,
+)
 from polestar_api.models.weather import WeatherReport
 
 ROOT = Path(__file__).parents[1] / "custom_components" / "polestar"
@@ -31,32 +36,73 @@ def utils(monkeypatch):
     return module
 
 
+RUNNING = ClimatizationRunningStatus.ACTIVE
+
+
 def test_action_words_match_volvo(utils):
     for src, want in [
         (HeatOrCoolAction.COOLING, "cooling"),
         (HeatOrCoolAction.COOLING_FAST, "cooling"),
         (HeatOrCoolAction.HEATING, "heating"),
         (HeatOrCoolAction.VENTILATION_ONLY, "ventilating"),
-        (HeatOrCoolAction.NOT_REQUIRED, "not_required"),
+        (HeatOrCoolAction.NOT_REQUIRED, "ventilating"),
         (HeatOrCoolAction.UNDEFINED, None),
     ]:
-        assert utils.climate_action(ClimatizationInfo(heat_or_cool_action=src)) == want
+        assert utils.climate_action(ClimatizationInfo(running_status=RUNNING, heat_or_cool_action=src)) == want
+        # Only while the climate runs: the car keeps sending its last value when it is off.
+        assert utils.climate_action(ClimatizationInfo(heat_or_cool_action=src)) is None
+
+
+def test_climate_action_sensor(utils):
+    assert utils.climate_action_state(None) is None
+    idle = ClimatizationInfo(running_status=ClimatizationRunningStatus.IDLE, heat_or_cool_action=HeatOrCoolAction.VENTILATION_ONLY)
+    assert utils.climate_action_state(idle) == "off"
+    running = ClimatizationInfo(running_status=RUNNING, heat_or_cool_action=HeatOrCoolAction.HEATING)
+    assert utils.climate_action_state(running) == "heating"
+
+
+def test_running_status_and_request_type(utils):
+    idle = ClimatizationInfo(running_status=ClimatizationRunningStatus.IDLE, request_type=ClimatizationRequestType.TIMER)
+    assert utils.climate_running_status(idle) == "idle"
+    assert utils.climate_request_type(idle) == "undefined"
+    assert utils.climate_running_status(ClimatizationInfo()) == "undefined"
+    start = ClimatizationInfo(running_status=ClimatizationRunningStatus.START_ATTEMPT)
+    assert utils.climate_running_status(start) == "start_attempt"
+    keep = ClimatizationInfo(running_status=RUNNING, request_type=ClimatizationRequestType.KEEP_CLIMATE)
+    assert utils.climate_running_status(keep) == "active"
+    assert utils.climate_request_type(keep) == "keep_climate"
+    old = ClimatizationInfo(running_status=RUNNING, request_type=ClimatizationRequestType.PRECLEANING_FROM_REMOTE)
+    assert utils.climate_request_type(old) == "undefined"
 
 
 def test_climate_attributes(utils):
     info = ClimatizationInfo(
+        running_status=RUNNING,
         time_remaining=30,
         request_type=ClimatizationRequestType.NOW_FROM_REMOTE,
         heat_or_cool_action=HeatOrCoolAction.COOLING,
         target_temperature_celsius=22.0,
+        started_at=1_800_000_000,
+        warnings=("run_time_nearing_limit",),
     )
     assert utils.climate_attributes(info) == {
         "runtime_left_minutes": 30,
         "start_reason": "now_from_remote",
         "action": "cooling",
         "target_temperature": 22.0,
+        "started_at": "2027-01-15T08:00:00+00:00",
+        "warnings": ["run_time_nearing_limit"],
     }
     assert utils.climate_attributes(None) == {}
+
+    stopped = ClimatizationInfo(
+        running_status=ClimatizationRunningStatus.IDLE,
+        request_type=ClimatizationRequestType.NOW_FROM_REMOTE,
+        heat_or_cool_action=HeatOrCoolAction.VENTILATION_ONLY,
+        started_at=1_800_000_000,
+        errors=("battery_low",),
+    )
+    assert utils.climate_attributes(stopped) == {"runtime_left_minutes": 0, "errors": ["battery_low"]}
 
 
 def test_outside_temperature_reports_the_weather_time(utils):
