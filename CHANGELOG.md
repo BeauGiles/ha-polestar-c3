@@ -24,7 +24,6 @@ Changes since 0.7.0b1.
 - The Climate switch's `action` read the car's ventilation field as "ventilating" whenever it was set, so a Polestar 2 showed `ventilating` all the time, even while off. It now reads it as the car means it: cooling, heating or neutral (fans only, shown as ventilating).
 - A climate started by the car's keep climate showed request type No request. It shows Keep climate.
 - When a climate a one-off timer started ends, the timers are read again, so the timer shows switched off at once instead of up to 30 minutes later.
-
 - The charging schedule shows a change the car hasn't confirmed yet, as the app does. A change made while the car was asleep showed the old time until the car woke, and changing the other end of the window in that time sent the old time back. Its switch's `sync_status` says `syncing` until the car has it.
 
 ## 0.7.0b1 (6 December)
