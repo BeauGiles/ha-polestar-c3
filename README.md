@@ -229,6 +229,8 @@ The integration registers services for the parts of the Polestar API that do not
 
 The three climate timer actions need the climate timers option turned on. Details and fields are in **Developer tools → Actions**.
 
+Using Claude, Gemini or Home Assistant Assist with the timers and climate: see [Using with an AI assistant](docs/ai-assistant.md), with a prompt to paste and an example script.
+
 ## Dashboard card
 
 [Volvo Car Card](https://github.com/BeauGiles/ha-volvo-card) shows the car on a dashboard the way the app does: its own pictures in its own colour, battery and range, what's open, charging, climate, climate timers, the outside weather and the main controls. It's made for this integration (climate timers and the outside weather need 0.7.0 or later). Install it from HACS as a custom repository, category *Dashboard*.
