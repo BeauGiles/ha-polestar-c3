@@ -113,11 +113,20 @@ def test_vehicle_block_reports_parking_climate_capabilities(monkeypatch):
     coordinator = SimpleNamespace(
         vehicle=vehicle, update_interval=None, last_update_success=True, _poll_count=0,
         _unsupported_fetches=set(), _unsupported_streams=set(), _unsupported_commands=set(),
-        _STREAMS=(), _stream_tasks={}, _stream_last_data={}, data=None,
+        _STREAMS=(), _stream_tasks={}, _stream_last_data={}, data=None, fast_poll_active=lambda: False,
     )
 
     block = diagnostics._coordinator_diagnostics(coordinator)
 
+    assert block["poll_active"] is False
     assert block["parking_climate_capabilities"]["supports_steering_wheel_settings"] is False
     assert block["parking_climate_capabilities"]["steering_wheel_setting_levels"] == 0
     assert block["steering_wheel_heat_levels"] is None
+
+
+def test_the_diagnostics_report_whether_the_fast_poll_is_on():
+    import pathlib
+
+    root = pathlib.Path(__file__).parents[1] / "custom_components/polestar"
+    assert '"poll_active": coordinator.fast_poll_active()' in (root / "diagnostics.py").read_text()
+    assert "def fast_poll_active(self) -> bool:" in (root / "coordinator.py").read_text()

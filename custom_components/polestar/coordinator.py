@@ -1021,6 +1021,10 @@ class PolestarCoordinator(DataUpdateCoordinator[PolestarVehicleData]):
         if load is not None:
             await load()  # keeps the previous values when the read fails
 
+    def fast_poll_active(self) -> bool:
+        """For diagnostics: is something happening that deserves the faster poll (charging, driving, climate)?"""
+        return poll_is_active(self.data)
+
     def _adapt_poll_interval(self, data: PolestarVehicleData | None) -> bool:
         """Poll faster while charging, driving or the climate runs, and for 5 minutes after a trip.
 
