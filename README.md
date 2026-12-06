@@ -225,7 +225,13 @@ The integration registers services for the parts of the Polestar API that do not
 - `polestar.change_climate_timer`: change a timer in place (target its Climate timer switch or timer calendar). Give only what changes: ready time, days, repeat weekly, on or off. On a car with one timer slot (a Polestar 4), this is how its timer changes, as `set_climate_timer` only adds.
 - `polestar.delete_climate_timer`: target a Climate timer switch or timer calendar, or give a `timer_id`
 
-The two climate timer services need the climate timers option turned on. Details and fields are in **Developer tools → Actions**.
+The three climate timer actions need the climate timers option turned on. Details and fields are in **Developer tools → Actions**.
+
+## Dashboard card
+
+[Volvo Car Card](https://github.com/BeauGiles/ha-volvo-card) shows the car on a dashboard the way the app does: its own pictures in its own colour, battery and range, what's open, charging, climate, climate timers, the outside weather and the main controls. It's made for this integration (climate timers and the outside weather need 0.7.0 or later). Install it from HACS as a custom repository, category *Dashboard*.
+
+<img src="https://raw.githubusercontent.com/BeauGiles/ha-volvo-card/main/assets/screenshot-polestar-2.jpg" alt="Polestar 2 cards: the Polestar layout while charging, and the Volvo layout with a door and a window drawn open" width="420">
 
 ## Notifications and Live Activities
 
