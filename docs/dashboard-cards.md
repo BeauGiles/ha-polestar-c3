@@ -5,6 +5,8 @@ permalink: /dashboard-cards
 {% raw %}
 ## Dashboard Cards
 
+> **Looking for a ready-made dashboard card?** [Volvo Car Card](https://github.com/BeauGiles/ha-volvo-card) is made for this integration. It shows the car the way the Polestar app does (its own pictures and colour, battery and range, doors and windows, charging, climate and climate timers, the outside weather and the main controls) with no YAML to write. Install it from HACS as a custom repository, category *Dashboard*. The examples below are for people who want to build their own layout from individual entities.
+
 Below are some opinionated configurations for a dashboard setup
 
 ### Home Overview Card
