@@ -33,4 +33,4 @@ Features move here, with the car and month, once confirmed. Then their 🧪 come
 - Time zone for timers (AEDT): Polestar 2, Dec 2026
 - Last command, including timer changes: Polestar 2, Dec 2026
 - Charging status through a whole charge (no flicker to idle; unplugging and done show at once): Polestar 2, Dec 2026
-- Adding a timer with `set_climate_timer` (targeting the car, first empty slot) changing one with `change_climate_timer` (only the time changes), and the error when all 8 slots are in use: Polestar 2, Dec 2026
+- Adding a timer with `set_climate_timer` (targeting the car, first empty slot), changing one with `change_climate_timer` (only the time changes), and the error when all 8 slots are in use: Polestar 2, Dec 2026
