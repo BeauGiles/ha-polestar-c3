@@ -616,6 +616,7 @@ SENSORS: tuple[PolestarSensorDescription, ...] = (
         translation_key="climate_running_status",
         device_class=SensorDeviceClass.ENUM,
         options=list(CLIMATE_RUNNING_STATUS_OPTIONS),
+        entity_category=EntityCategory.DIAGNOSTIC,
         value_fn=lambda d: climate_running_status(d.climate),
     ),
     PolestarSensorDescription(
