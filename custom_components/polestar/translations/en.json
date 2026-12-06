@@ -16,7 +16,7 @@
           "active_interval": "Default 120 (2 minutes). Between 30 and 3600. Never slower than the idle interval.",
           "settings_interval": "Default 30. Between 5 and 60. How often the charge and timer settings (target charge level, amp limit, charge timer, climate timers) are read while the car is parked and unplugged; every 5 minutes while it is in use or plugged in. A change made here shows at once; one made in the Polestar app shows within this time.",
           "live_updates": "On by default. Keeps a connection open to Polestar so changes arrive as they happen. A service Polestar doesn't push updates for falls back to polling by itself. Turn off to poll only.",
-          "climate_timers": "Read and set the car's parking climate timers: adds a switch per timer slot to turn each timer on or off, a calendar per slot, a Next climate timer sensor and the set_climate_timer action. Off by default. Temperature and seat heating for timers are only shown on cars that let you change them.",
+          "climate_timers": "Read and set the car's parking climate timers: adds a switch per timer slot to turn each timer on or off, a calendar per slot, a Next climate timer sensor and the set_climate_timer, change_climate_timer and delete_climate_timer actions. Off by default. Temperature and seat heating for timers are only shown on cars that let you change them.",
           "registration_plate": "Shown in the device name. Only needed when Polestar does not supply the plate for your account, for example a secondary or guest login. Leave blank to use the plate Polestar reports."
         },
         "title": "Polestar C3 options"
