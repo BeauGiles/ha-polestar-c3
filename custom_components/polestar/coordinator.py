@@ -68,6 +68,7 @@ from .const import (
     STREAM_RETRY_DELAY,
 )
 from .utils import (
+    PollGrid,
     RateLimit,
     climate_timer_in_slot,
     car_awake,
@@ -921,13 +922,15 @@ class PolestarCoordinator(DataUpdateCoordinator[PolestarVehicleData]):
             or getattr(getattr(battery, "charger_connection_status", None), "name", "") == "CONNECTED"
         )
         fetched = self._fetch_times()
+        grid = self.__dict__.setdefault("_poll_grid", PollGrid())
+        grid.poll_started(now)
         due = []
         for attr in _FETCH_ATTR_LOOKUP:
             if attr == "current_charge_location" and not data.charge_locations:
                 continue  # no saved charge locations: the car can't be at one (the Refresh button still asks)
             ttl = self._fetch_due_in(attr, in_use, plugged_in)
             last = max(fetched.get(attr, float("-inf")), self._stream_last_data.get(attr, float("-inf")))
-            if ttl and now - last < ttl:
+            if ttl and grid.fresh(last, ttl, now):  # on the poll grid, see utils.PollGrid
                 continue
             due.append(attr)
         return tuple(due)
