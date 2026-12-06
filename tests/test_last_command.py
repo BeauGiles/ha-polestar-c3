@@ -70,3 +70,34 @@ async def test_a_timed_out_command_is_failed(monkeypatch):
     assert (last.command, last.result) == ("Lock with reduced alarm", "failed")
     assert "timed out" in last.message
 
+
+
+@pytest.mark.asyncio
+async def test_climate_timer_changes_are_recorded(monkeypatch):
+    """6 December: setting, deleting or switching a timer left Last command at "unknown" (Volvo C3 records them)."""
+    from polestar_api.models.parking_climate_timer import ParkingClimateTimer, Weekday
+
+    module, coordinator = _coordinator_for(monkeypatch)
+    coordinator.has_climate_timers = True
+    coordinator.climate_timers = True
+    coordinator._schedule_background_refresh = lambda *attrs: None
+    sent = []
+
+    async def set_timer(timer):
+        sent.append(timer)
+        return 1
+
+    async def delete_timer(timer_id):
+        raise RuntimeError("Timer not found")
+
+    coordinator.vehicle.set_climate_timer = set_timer
+    coordinator.vehicle.delete_climate_timer = delete_timer
+    timer = ParkingClimateTimer(timer_id="1", weekdays=(Weekday.MONDAY,), repeat=True, activated=True)
+    assert await coordinator.async_set_climate_timer(timer) == 1
+    last = coordinator.data.last_command
+    assert (last.command, last.result, last.message) == ("Set climate timer", "success", "")
+
+    with pytest.raises(RuntimeError):
+        await coordinator.async_delete_climate_timer("9")
+    last = coordinator.data.last_command
+    assert (last.command, last.result, last.message) == ("Delete climate timer", "failed", "Timer not found")

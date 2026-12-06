@@ -8,6 +8,10 @@ Dates are 2026.
 
 ### Fixed
 
+- **Last command** records climate timer changes: `set_climate_timer`, `delete_climate_timer`, switching a timer on or off and editing a timer calendar show as "Set climate timer" or "Delete climate timer", with the car's refusal when it says no. They used to leave it unchanged. Matches Volvo C3.
+
+### Fixed
+
 - Slow reads come as often as they should. Each one slipped a poll every time: with the 10 minute poll, hourly reads (air quality and pollen, software) came every 70 minutes and 30 minute reads (charge and timer settings) every 40. A read now counts as made at the start of its poll, and a read between polls (after a command, the Refresh button, a live update) as made at the poll before. No extra requests. Matches Volvo C3.
 
 ## 0.6.11b10 (5 December)
