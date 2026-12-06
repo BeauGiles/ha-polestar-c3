@@ -33,9 +33,16 @@ class ChargeTimerServiceClient:
 
     @staticmethod
     def _parse(data: bytes) -> ChargeTimerResponse:
-        """Parse GetGlobalChargeTimerResponse — timer is at field 1 (not enveloped)."""
+        """Parse GetGlobalChargeTimerResponse — timer is at field 1 (not enveloped).
+
+        A change the car hasn't confirmed yet waits at field 2 (pendingGlobalChargeTimer, sync status SYNCING) and
+        wins, as in the app. Reading only field 1 showed the old time until the car woke (3.5 minutes on a parked
+        XC40, 6 December), and changing the other end of the window then sent the old time back.
+        """
         raw = decode(data)
-        payload = raw.get(1)  # globalChargeTimer
+        payload = raw.get(2)  # pendingGlobalChargeTimer
+        if not isinstance(payload, bytes) or not payload:
+            payload = raw.get(1)  # globalChargeTimer
         if isinstance(payload, bytes):
             return ChargeTimerResponse(timer=BatteryChargeTimer.from_bytes(payload))
         return ChargeTimerResponse()
