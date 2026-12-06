@@ -50,6 +50,7 @@ from polestar_api.models.precleaning import PreCleaningInfo
 from polestar_api.models.air_quality import AirQualityReport
 from polestar_api.models.weather import WeatherReport
 
+from .command_guard import CommandGuard
 from .const import (
     CONF_ACTIVE_INTERVAL,
     CONF_CLIMATE_TIMERS,
@@ -237,6 +238,10 @@ class LastCommand:
 
 
 LAST_COMMAND_RESULTS = ("success", "delivered", "sent", "failed")
+
+# What async_run_command and the climate commands return when they send nothing: the same command is being sent or
+# just worked (see command_guard), or the car is already in the state asked for.
+COMMAND_SKIPPED = object()
 _INVOCATION_RESULTS = {
     InvocationStatus.SUCCESS: "success",
     InvocationStatus.DELIVERED: "delivered",
@@ -643,13 +648,65 @@ class PolestarCoordinator(DataUpdateCoordinator[PolestarVehicleData]):
         timeout: int = 30,
         capability: str | None = None,
         require_online: bool = True,
+        repeat_key: Any = None,
     ) -> Any:
         """Run a remote command and validate its response.
 
         If *capability* is set and the server returns FAILED_PRECONDITION or
         UNIMPLEMENTED, the capability is marked as unsupported so entities can
         become unavailable instead of repeatedly failing.
+
+        Returns COMMAND_SKIPPED, sending nothing, while the same command is being sent or just after it worked.
+        The command is told apart by *repeat_key* (give one for commands with values), else by *error_message*.
         """
+        key = error_message if repeat_key is None else repeat_key
+        if self._skip_repeat(key, error_message):
+            return COMMAND_SKIPPED
+        guard = self.command_guard
+        guard.start(key)
+        worked = False
+        try:
+            response = await self._async_run_command(
+                command,
+                error_message=error_message,
+                timeout=timeout,
+                capability=capability,
+                require_online=require_online,
+            )
+            worked = True
+            return response
+        finally:
+            guard.finish(key, worked)
+
+    @property
+    def command_guard(self) -> CommandGuard:
+        guard = self.__dict__.get("_command_guard")
+        if guard is None:
+            guard = self._command_guard = CommandGuard()
+        return guard
+
+    def _skip_repeat(self, key: Any, error_message: str) -> bool:
+        """True (and logged) when the command with *key* shouldn't be sent again yet."""
+        reason = self.command_guard.skip_reason(key)
+        if reason is None:
+            return False
+        _LOGGER.info("%s for %s not sent: %s", _command_name(error_message), self.vehicle.vin, reason)
+        return True
+
+    def skip_in_state(self, error_message: str, state: str) -> Any:
+        """Log a command not sent because the car is already in the state it asks for; returns COMMAND_SKIPPED."""
+        _LOGGER.info("%s for %s not sent: the car is already %s", _command_name(error_message), self.vehicle.vin, state)
+        return COMMAND_SKIPPED
+
+    async def _async_run_command(
+        self,
+        command: Callable[[], Awaitable[Any]],
+        *,
+        error_message: str,
+        timeout: int,
+        capability: str | None,
+        require_online: bool,
+    ) -> Any:
         self._note_command()
         if require_online:
             blocker = command_blocker(
@@ -1550,8 +1607,15 @@ class PolestarCoordinator(DataUpdateCoordinator[PolestarVehicleData]):
         rear_left_seat: HeatingIntensity | None = None,
         rear_right_seat: HeatingIntensity | None = None,
         steering_wheel: HeatingIntensity | None = None,
+        only_if_off: bool = False,
     ) -> Any:
-        """Start climate using command preferences unless explicit values are provided."""
+        """Start climate using command preferences unless explicit values are provided.
+
+        With *only_if_off* (the climate switch) nothing is sent while the car reports the climate starting or
+        running. Returns COMMAND_SKIPPED when nothing was sent.
+        """
+        if only_if_off and (self.is_climate_running or _climate_starting_or_running(self._climate())):
+            return self.skip_in_state("Start climate command failed", "running the climate")
         prefs = self.climate_preferences
         values = {
             "temperature": prefs.target_temperature if temperature is None else temperature,
@@ -1561,8 +1625,17 @@ class PolestarCoordinator(DataUpdateCoordinator[PolestarVehicleData]):
             "rear_right_seat": prefs.rear_right_seat if rear_right_seat is None else rear_right_seat,
             "steering_wheel": prefs.steering_wheel if steering_wheel is None else steering_wheel,
         }
-        response = await self.vehicle.start_climate(**values)
-        self._check_command(response, "Start climate command failed")
+        key = ("start_climate", tuple(sorted(values.items())))
+        if self._skip_repeat(key, "Start climate command failed"):
+            return COMMAND_SKIPPED
+        self.command_guard.start(key)
+        worked = False
+        try:
+            response = await self.vehicle.start_climate(**values)
+            self._check_command(response, "Start climate command failed")
+            worked = True
+        finally:
+            self.command_guard.finish(key, worked)
         self._climate_started_at = time.monotonic()
         self._early_stop_at = None  # a new start overrides an earlier stop
         self._last_started_values = values
@@ -1615,19 +1688,38 @@ class PolestarCoordinator(DataUpdateCoordinator[PolestarVehicleData]):
                 values[key] = value
         await self.async_start_climate(**values)
 
-    async def async_stop_climate(self) -> Any:
+    async def async_stop_climate(self, *, only_if_on: bool = False, repeat_ok: bool = False) -> Any:
         """Stop climate and refresh state.
 
         A stop that lands before the car has begun a start sent moments ago is remembered, and sent once more
         when the car reports that climate starting (see ``_EARLY_STOP_WATCH``).
+
+        With *only_if_on* (the climate switch) nothing is sent while the car reports the climate off and no start
+        was sent in the last _CLIMATE_START_LAG. *repeat_ok* sends it even just after another stop (the re-send
+        above). Returns COMMAND_SKIPPED when nothing was sent.
         """
+        climate = self._climate()
+        if only_if_on and _climate_known_off(climate) and not self.is_climate_running:
+            return self.skip_in_state("Stop climate command failed", "off")
+        key = "stop_climate"
+        if not repeat_ok and self._skip_repeat(key, "Stop climate command failed"):
+            return COMMAND_SKIPPED
         early = self._climate_start_not_begun()
-        response = await self.vehicle.stop_climate()
-        self._check_command(response, "Stop climate command failed")
+        self.command_guard.start(key)
+        worked = False
+        try:
+            response = await self.vehicle.stop_climate()
+            self._check_command(response, "Stop climate command failed")
+            worked = True
+        finally:
+            self.command_guard.finish(key, worked)
         self._climate_started_at = None
         self._early_stop_at = time.monotonic() if early else None
         self._schedule_background_refresh("climate")
         return response
+
+    def _climate(self) -> ClimatizationInfo | None:
+        return self.data.climate if self.data else None
 
     def _climate_start_not_begun(self) -> bool:
         """A start was sent within the start lag and the car has not yet reported it starting or running."""
@@ -1680,7 +1772,7 @@ class PolestarCoordinator(DataUpdateCoordinator[PolestarVehicleData]):
 
     async def _async_resend_stop(self) -> None:
         try:
-            await self.async_stop_climate()
+            await self.async_stop_climate(repeat_ok=True)
         except Exception as err:  # noqa: BLE001
             _LOGGER.warning("Polestar %s: sending the climate stop again failed: %s", self.vehicle.vin, err)
         # The re-send itself is not early: don't watch for it again.
@@ -1715,8 +1807,10 @@ class PolestarCoordinator(DataUpdateCoordinator[PolestarVehicleData]):
         response = await self.async_run_command(
             lambda: self.vehicle.set_target_soc(level, mode),
             error_message="Set target SOC command failed",
+            repeat_key=("set_target_soc", level, mode),
         )
-        self._schedule_background_refresh("target_soc")
+        if response is not COMMAND_SKIPPED:
+            self._schedule_background_refresh("target_soc")
         return response
 
     async def async_set_target_soc_mode(
@@ -1731,8 +1825,10 @@ class PolestarCoordinator(DataUpdateCoordinator[PolestarVehicleData]):
         response = await self.async_run_command(
             lambda: self.vehicle.set_target_soc(level, mode),
             error_message="Set target SOC mode command failed",
+            repeat_key=("set_target_soc", level, mode),
         )
-        self._schedule_background_refresh("target_soc")
+        if response is not COMMAND_SKIPPED:
+            self._schedule_background_refresh("target_soc")
         return response
 
     async def async_set_amp_limit(self, amperage: int) -> AmpLimitResponse:
@@ -1740,58 +1836,70 @@ class PolestarCoordinator(DataUpdateCoordinator[PolestarVehicleData]):
         response = await self.async_run_command(
             lambda: self.vehicle.set_amp_limit(amperage),
             error_message="Set amp limit command failed",
+            repeat_key=("set_amp_limit", amperage),
         )
-        self._schedule_background_refresh("amp_limit")
+        if response is not COMMAND_SKIPPED:
+            self._schedule_background_refresh("amp_limit")
         return response
 
     async def async_lock_reduced_alarm(self) -> None:
         """Lock the car with the reduced alarm level (the cabin sensors stay off, for example with a pet inside)."""
-        await self.async_run_command(
+        response = await self.async_run_command(
             lambda: self.vehicle.lock(alarm_level=LockAlarmLevel.REDUCED),
             error_message="Lock with reduced alarm failed",
             capability="lock_reduced_alarm",
         )
-        self.async_refresh_exterior_after_command()
+        if response is not COMMAND_SKIPPED:
+            self.async_refresh_exterior_after_command()
 
     async def async_start_precleaning(self) -> None:
         """Start air purification (the backend calls it pre-cleaning)."""
-        await self.async_run_command(
+        response = await self.async_run_command(
             self.vehicle.start_precleaning,
             error_message="Start air purification command failed",
             capability="precleaning",
         )
-        self._schedule_background_refresh("precleaning")
+        if response is not COMMAND_SKIPPED:
+            self._schedule_background_refresh("precleaning")
 
     async def async_stop_precleaning(self) -> None:
         """Stop air purification (the backend calls it pre-cleaning)."""
-        await self.async_run_command(
+        response = await self.async_run_command(
             self.vehicle.stop_precleaning,
             error_message="Stop air purification command failed",
             capability="precleaning",
         )
-        self._schedule_background_refresh("precleaning")
+        if response is not COMMAND_SKIPPED:
+            self._schedule_background_refresh("precleaning")
 
     async def async_start_charging(self) -> int:
         """Start immediate charging."""
         battery = self.data.battery if self.data else None
         if battery is not None and not battery.is_plugged_in:
             raise HomeAssistantError("The car is not plugged in, so it cannot start charging. Nothing was sent.")
+        if battery is not None and battery.is_charging:
+            return self.skip_in_state("Start charging command failed", "charging")
         response = await self.async_run_command(
             self.vehicle.start_charging,
             error_message="Start charging command failed",
             capability="charging",
         )
-        self._schedule_background_refresh("battery", "charge_now")
+        if response is not COMMAND_SKIPPED:
+            self._schedule_background_refresh("battery", "charge_now")
         return response
 
     async def async_stop_charging(self) -> int:
-        """Stop charging."""
+        """Stop charging. Nothing is sent while the car is unplugged."""
+        battery = self.data.battery if self.data else None
+        if battery is not None and _known_unplugged(battery):
+            return self.skip_in_state("Stop charging command failed", "unplugged")
         response = await self.async_run_command(
             self.vehicle.stop_charging,
             error_message="Stop charging command failed",
             capability="charging",
         )
-        self._schedule_background_refresh("battery", "charge_now")
+        if response is not COMMAND_SKIPPED:
+            self._schedule_background_refresh("battery", "charge_now")
         return response
 
     async def async_open_windows(self) -> Any:
@@ -1801,7 +1909,8 @@ class PolestarCoordinator(DataUpdateCoordinator[PolestarVehicleData]):
             error_message="Open windows command failed",
             capability="open_windows",
         )
-        self._schedule_background_refresh("exterior")
+        if response is not COMMAND_SKIPPED:
+            self._schedule_background_refresh("exterior")
         return response
 
     async def async_close_windows(self) -> Any:
@@ -1811,7 +1920,8 @@ class PolestarCoordinator(DataUpdateCoordinator[PolestarVehicleData]):
             error_message="Close windows command failed",
             capability="close_windows",
         )
-        self._schedule_background_refresh("exterior")
+        if response is not COMMAND_SKIPPED:
+            self._schedule_background_refresh("exterior")
         return response
 
     async def async_open_tailgate(self) -> Any:
@@ -1822,7 +1932,8 @@ class PolestarCoordinator(DataUpdateCoordinator[PolestarVehicleData]):
             error_message="Open tailgate command failed",
             capability="tailgate_control",
         )
-        self._schedule_background_refresh("exterior")
+        if response is not COMMAND_SKIPPED:
+            self._schedule_background_refresh("exterior")
         return response
 
     async def async_close_tailgate(self) -> Any:
@@ -1833,7 +1944,8 @@ class PolestarCoordinator(DataUpdateCoordinator[PolestarVehicleData]):
             error_message="Close tailgate command failed",
             capability="tailgate_control",
         )
-        self._schedule_background_refresh("exterior")
+        if response is not COMMAND_SKIPPED:
+            self._schedule_background_refresh("exterior")
         return response
 
     async def async_unlock_trunk(self) -> Any:
@@ -1843,7 +1955,8 @@ class PolestarCoordinator(DataUpdateCoordinator[PolestarVehicleData]):
             error_message="Unlock trunk command failed",
             capability="unlock_trunk",
         )
-        self._schedule_background_refresh("exterior")
+        if response is not COMMAND_SKIPPED:
+            self._schedule_background_refresh("exterior")
         return response
 
     def restore_installed_version_cache(self, version: str) -> None:
@@ -2077,6 +2190,19 @@ class PolestarCoordinator(DataUpdateCoordinator[PolestarVehicleData]):
             SoftwareState.INSTALLATION_UNKNOWN,
         }:
             self._installed_version_cache = software.new_sw_version
+
+
+def _known_unplugged(battery: Battery) -> bool:
+    """The car reports no charging cable (not an unknown connection status)."""
+    return getattr(getattr(battery, "charger_connection_status", None), "name", "") == "DISCONNECTED"
+
+
+def _climate_known_off(climate: ClimatizationInfo | None) -> bool:
+    """The car reports the climate off: not starting or running, and the running status is known."""
+    if climate is None or _climate_starting_or_running(climate):
+        return False
+    status = getattr(climate, "running_status", None)
+    return status is not None and getattr(status, "name", "") not in ("UNDEFINED", "UNSPECIFIED")
 
 
 def _climate_starting_or_running(climate: ClimatizationInfo | None) -> bool:
