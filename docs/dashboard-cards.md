@@ -1,6 +1,6 @@
 ---
 layout: none
-permalink: /example-dashboard-cards
+permalink: /dashboard-cards
 ---
 {% raw %}
 ## Dashboard Cards

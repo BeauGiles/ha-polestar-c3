@@ -8,6 +8,7 @@ Dates are 2026.
 
 ### Added
 
+- [Live Activities](docs/live-activities.md) for charging and climate (iOS and Android), rewritten with the fixed entity names, a finish time taken from the climate's `ends_at`, and what the climate is doing (cooling, heating or ventilating). It moved from `example-live-activities.md`, and `example-dashboard-cards.md` moved to [docs/dashboard-cards.md](docs/dashboard-cards.md), so the examples are all in `docs`.
 - [Using with an AI assistant](docs/ai-assistant.md): which entities to read, which actions to call, what `sync_status` and Last command mean, a prompt to paste into Claude, Gemini or Assist, and an example script for Assist.
 
 ## 0.7.0b3 (6 December)
