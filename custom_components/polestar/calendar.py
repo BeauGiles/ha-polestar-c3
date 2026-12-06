@@ -61,6 +61,7 @@ class PolestarParkingClimateTimerCalendar(ClimateTimerSlotEntity, PolestarEntity
 
     # Timers are set up once and rarely looked at, so they live under Configuration (the switches turn them on and off).
     _attr_entity_category = EntityCategory.CONFIG
+    _attr_icon = "mdi:calendar-clock"
 
     def __init__(self, coordinator: PolestarCoordinator, slot: int) -> None:
         super().__init__(coordinator)

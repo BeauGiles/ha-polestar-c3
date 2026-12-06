@@ -40,8 +40,8 @@ Reports of what works and what doesn't on your model are welcome. Please [open a
 | Charge port², plugged in | ✅ | ✅ |
 | Charging schedule overridden³ | ✅ | ✅ |
 | Last charging error⁴ | ✅ | ✅ |
-| Last command (the car's answer to the last command sent from Home Assistant: done, delivered, sent or failed, with the reason) | ✅ | ➖ |
-| Saved charge locations, "at charge location" | ✅ | 🧪 ◐ |
+| Last command (how the car or Volvo answered the last command sent from Home Assistant: sent or failed with the reason; done or delivered when the reply says so) | ✅ | ✅ |
+| Saved charge locations, "at charge location" | 🧪 ◐ | 🧪 ◐ |
 | Location, with address | ✅ | ✅ |
 | Parked location | ✅ | ➖ |
 | Altitude, heading, speed⁵ | ◐ | ➖ |
@@ -52,8 +52,8 @@ Reports of what works and what doesn't on your model are welcome. Please [open a
 | Odometer, trip meters, average consumption, average speed (manual and auto trip) | ✅ | ✅ |
 | Fuel amount, fuel level, fuel range, average fuel consumption⁶ | ➖ | 🧪 |
 | Outside temperature | ✅ | ✅ |
-| Weather condition at the car (cloudy, partly cloudy, sunny, rainy, snowy) | 🧪 | 🧪 |
-| Outside air quality and pollen at the car, as attributes of Weather condition (good, moderate or poor; the index where the provider gives one; PM2.5, PM10, NO₂, O₃, CO, SO₂ with their levels; each pollen type, none to very high). Read hourly | ✅ | 🧪 |
+| Weather condition at the car (cloudy, partly cloudy, sunny, rainy, snowy) | ✅ | ✅ |
+| Outside air quality and pollen at the car, as attributes of Weather condition (good, moderate or poor; the index where the provider gives one; PM2.5, PM10, NO₂, O₃, CO, SO₂ with their levels; each pollen type, none to very high). Read hourly | ✅ | ✅ |
 | Service required (with urgency), days, distance and engine hours to service | ✅ | ✅ |
 | Service plan⁷ | 🧪 | ➖ |
 | Tyre warning, per-wheel grades | ◐ | ◐ |
@@ -70,7 +70,7 @@ Reports of what works and what doesn't on your model are welcome. Please [open a
 | Software version | ✅ | ✅ |
 | Driving journal: last trip, trips and distance this month (opt in) | ➖ | ✅ |
 | VIN, vehicle info, registration plate | ✅ | ✅ |
-| Car images (the app's studio pictures of the car) | ✅ | ✅ |
+| Car images (every picture of the car as built, as the app shows it, for Lovelace cards) | ✅ | ✅ |
 
 1. Time to charge for trip is probably set by the car's navigation when the next leg needs a charge (the car's field is the charging time to a target distance). Time to minimum SoC is for the minimum SoC setting of a saved charge location. Neither car has sent a value yet.
 2. Charge port is hidden on the Polestar 2, XC40 and C40, where it always reads closed. On a Volvo with an engine it is called Fuel filler flap.
@@ -103,9 +103,9 @@ Reports of what works and what doesn't on your model are welcome. Please [open a
 | Charging schedule: switch, start and end times | ✅ | ✅ |
 | Start and stop charging | ✅ | ✅ |
 | Parking climate timers: switches and next timer (opt in) | ✅ | ✅ |
-| Parking climate timers: calendars (opt in) | ✅ | 🧪 |
+| Parking climate timers: calendars (opt in) | ✅ | ✅ |
 | Software update: schedule, install, cancel | ✅ | 🧪 |
-| Manage saved charge locations (services) | ✅ | ➖ |
+| Manage saved charge locations (services) | 🧪 ◐ | ➖ |
 
 11. Cars with an opening sunroof. All Polestars have a fixed glass roof.
 12. Petrol, diesel and plug-in hybrid cars that report it. Hidden on electric cars.
@@ -202,7 +202,7 @@ Open **Settings → Devices & Services → Polestar C3 → Configure**.
 - **Active polling interval:** a shorter interval used while the car is being driven or running climate, for a few minutes after a trip, and while charging if the live battery stream isn't working (when it is, the stream already pushes the charge level).
 - **Settings check interval** (minutes, default 30, between 5 and 60): how often the charge and timer settings are read while the car is parked and unplugged. Every 5 minutes while it is in use or plugged in. A change made in Home Assistant shows at once; one made in the Polestar app shows within this time.
 - **Live updates** (default on): keep connections open so changes arrive as they happen. Turn off to poll only, with no streams.
-- **Climate timers** (default off): the car's parking climate timers, as set in the Polestar app or the car. Adds a **Climate timer** switch and a **Parking climate timer** calendar per slot (as many as the car allows, up to eight; a Polestar 2 allows eight; three if the car doesn't say; none on a car without timers), a **Next climate timer** sensor and the `set_climate_timer` action. A switch turns its timer on or off without changing it, as in the app; its attributes give the time, days, repeat and whether the car has the change yet (`sync_status`). Each switch and calendar is named after its timer, as the app lists them (**Climate 07:00 Mon–Fri**, **Climate 16:00 Sun (once)**), and the name follows the timer when it changes; entity IDs stay `climate_timer_1` and so on. Empty slots (**Climate timer 3 (empty)**) are hidden, and show again when a timer is added to them, from the app or with `set_climate_timer`. The timers are not read at all while the option is off. Timer temperature and seat and steering wheel heating appear only on cars whose record says they have timer settings (a Polestar 2 doesn't: it always uses 22°C); battery preconditioning is experimental, as the Polestar app never sets it. If you used a timer calendar before 0.6.11b6, the option was turned on for you.
+- **Climate timers** (default off): the car's parking climate timers, as set in the Polestar app or the car. Adds a **Climate timer** switch and a **Parking climate timer** calendar per slot (as many as the car allows, up to eight; a Polestar 2 allows eight; three if the car doesn't say; none on a car without timers), a **Next climate timer** sensor and the `set_climate_timer`, `change_climate_timer` and `delete_climate_timer` actions. A switch turns its timer on or off without changing it, as in the app; its attributes give the time, days, repeat and whether the car has the change yet (`sync_status`). Each switch and calendar is named after its timer, as the app lists them (**Climate 07:00 Mon–Fri**, **Climate 16:00 Sun (once)**), and the name follows the timer when it changes; entity IDs stay `climate_timer_1` and so on. Empty slots (**Climate timer 3 (empty)**) are hidden, and show again when a timer is added to them, from the app or with `set_climate_timer`. The timers are not read at all while the option is off. Timer temperature and seat and steering wheel heating appear only on cars whose record says they have timer settings (a Polestar 2 doesn't: it always uses 22°C); battery preconditioning is experimental, as the Polestar app never sets it. If you used a timer calendar before 0.6.11b6, the option was turned on for you.
 - **Registration plate** (optional): shown on the device.
 
 Battery, location, doors and locks are streamed in real time, so polling mainly covers the rest. A streamed value is only polled when its stream has stopped, or every 30 minutes as a safety net. The backend ends each stream after about 2 minutes; while the car is parked and idle the integration waits 5 minutes before resubscribing (15 for the odometer and location, which don't change while parked; at once when something happens), since each resubscribe is a request. Charging alone only keeps the battery and charging error streams resubscribing at once; the rest wait as if parked. While the car is being driven, the odometer, climate and air purification streams wait until the trip ends (they only change at the start or end of a trip; the poll still reads them). The doors and locks stream is the lookout: it resubscribes after 30 seconds even while parked, so a door, unlock or the alarm shows within about 30 seconds and wakes the rest. Data that changes slowly is read less often than the poll: weather, health and the trip dashboard every 15 minutes (weather and health every 5 and the dashboard every poll while the car is in use), charge and climate timer settings every 30 minutes while parked and unplugged (the Settings check interval option; every 5 while in use or plugged in; a change made from Home Assistant shows at once), the parked location every 15 minutes (every poll while in use, and 1 and 3 minutes after a trip ends), the charge now override every poll while plugged in (hourly otherwise), charge locations every 15 minutes (and whether the car is at one only when it has saved locations), software updates, connectivity, and outside air quality and pollen hourly, and the car record (capabilities) daily. The **Refresh** button reads all of it at once, re-checks features the car didn't support, and re-reads the car record.
