@@ -6,6 +6,8 @@ Dates are 2026.
 
 ## Unreleased
 
+## 0.7.2b1 (9 December)
+
 Built from what the Volvo Cars app 7.7.0 (9 December) added. Updating needs nothing: no entity IDs change.
 
 ### Added
