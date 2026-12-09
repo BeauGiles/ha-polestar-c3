@@ -6,6 +6,18 @@ Dates are 2026.
 
 ## Unreleased
 
+Built from what the Volvo Cars app 7.7.0 (9 December) added. Updating needs nothing: no entity IDs change.
+
+### Added
+
+- **Software installed** diagnostic sensor: when the car's current software was installed. It was already the `installed_at` attribute of **Software update**; it is now a sensor of its own. Unknown on a car that hasn't had an over-the-air update yet.
+- **Vehicle info** now shows the car's charging inlet (`c3_charging_electric_inlet_type`, for example `ccs_type_2` on an Australian Polestar 2) and whether it charges on AC and on DC (`c3_charging_supports_ac_charging`, `c3_charging_supports_dc_charging`).
+
+### Changed
+
+- **Vehicle info** is now on by default, since it holds much of what the car reports about itself. Where the integration had it turned off, updating turns it on; if you turned it off yourself, it stays off. Its attributes are still kept out of the history database.
+- **Average consumption (trip)**, **Average consumption (auto)** and **Average consumption since charge** show as unknown, with a `volvo_reports_wrong_value` attribute, while the car record flags that car's average electric consumption as wrong. The Volvo Cars app shows "Average electric consumption unavailable" in the same case.
+
 ## 0.7.1 (6 December)
 
 Everything since 0.7.0, gathered from the 0.7.1 betas. Updating needs nothing: no entity IDs change.

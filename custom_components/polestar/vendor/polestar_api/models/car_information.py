@@ -79,6 +79,22 @@ class ElectricInletDcLocation(IntEnum):
     RIGHT = 3
 
 
+class ElectricInletType(IntEnum):
+    """The car's charging inlet (named in the Volvo Cars iOS app 7.7.0). A Polestar 2 and an XC40 in Australia send
+    CCS_TYPE_2 (Nov 2026)."""
+
+    UNSPECIFIED = 0
+    NONE = 1
+    CCS_TYPE_1 = 2
+    CCS_TYPE_2 = 3
+    GB_T_AC_AND_DC = 4
+    CHADEMO_AND_TYPE_1 = 5
+    NACS = 6
+    TYPE_1 = 7
+    TYPE_2 = 8
+    GB_T_AC = 9
+
+
 class DriverSide(IntEnum):
     UNSPECIFIED = 0
     LEFT = 1
@@ -276,9 +292,14 @@ class Trips(ProtoMessage, schema={
 class Restricted(ProtoMessage, schema={
     5: "has_tyre_pressure_id_bug",
     6: "consumer_software_version",
+    12: "has_reports_avg_electric_consumption_bug",
 }):
+    """Known faults of the car's software version. Volvo sets them per car."""
+
     has_tyre_pressure_id_bug: bool = False
     consumer_software_version: str = ""
+    # Average electric consumption is wrong on this software (Volvo Cars iOS app 7.7.0 shows it as unavailable).
+    has_reports_avg_electric_consumption_bug: bool = False
 
 
 @dataclass(frozen=True)
@@ -341,6 +362,9 @@ class ChargingCapabilities(ProtoMessage, schema={
     31: "supports_vector_based_charging",
     32: "vector_based_charging_max_number_of_elements",
     40: "bidirectional_charging",
+    43: "electric_inlet_type",
+    44: "supports_ac_charging",
+    45: "supports_dc_charging",
 }):
     """What the car supports for charging.
 
@@ -383,6 +407,10 @@ class ChargingCapabilities(ProtoMessage, schema={
     supports_vector_based_charging: bool = False
     vector_based_charging_max_number_of_elements: int = 0
     bidirectional_charging: BidirectionalCharging | None = None
+    # Named in the Volvo Cars iOS app 7.7.0. A Polestar 2 and an XC40 send CCS Type 2, AC and DC (Nov 2026).
+    electric_inlet_type: ElectricInletType = ElectricInletType.UNSPECIFIED
+    supports_ac_charging: bool = False
+    supports_dc_charging: bool = False
 
 
 @dataclass(frozen=True)
@@ -592,9 +620,8 @@ class CarDetails(ProtoMessage, schema={
     supports_full_ota_updates: bool = False
     # The light types the car can warn about, packed as C3 enum numbers. Only "is it empty" matters here.
     reports_light_warnings: bytes = b""
-    # Not named in either app (5.15.1, Volvo 7.6.0). An XC40 sends it about 47 s after its last OTA install finished
-    # (28 Nov 2026), so it's taken to be when the current software was installed. A Polestar 2 that has never had an
-    # OTA doesn't send it.
+    # car_software_updated_at, named in the Volvo Cars iOS app 7.7.0. An XC40 sends it about 47 s after its last OTA
+    # install finished (28 Nov 2026). A Polestar 2 that has never had an OTA doesn't send it.
     software_installed_at: Timestamp | None = None
     gross_vehicle_weight_rating: Annotated[float, Float32] = 0.0  # kg: 2600 on a Polestar 2, 2650 on an XC40
     driver_side: DriverSide = DriverSide.UNSPECIFIED
