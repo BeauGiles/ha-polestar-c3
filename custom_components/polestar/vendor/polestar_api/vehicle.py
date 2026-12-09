@@ -181,6 +181,8 @@ class Vehicle:
         self.vehicle_type_code: str | None = None
         # When the current software was installed (car record field 92, epoch seconds). None when the car doesn't say.
         self.software_installed_at: int | None = None
+        # Volvo flags this car's software as reporting a wrong average electric consumption.
+        self.avg_consumption_bug: bool = False
         # The whole car record as last read, for diagnostics (the integration redacts identifiers).
         self.car_record: object | None = None
         # The car record's parking climate block as received, for diagnostics.
@@ -284,6 +286,7 @@ class Vehicle:
             installed = car.software_installed_at
             self.software_installed_at = installed.seconds if installed is not None and installed.seconds > 0 else None
             self.installed_software_version = car.consumer_software_version or None
+            self.avg_consumption_bug = car.restricted is not None and car.restricted.has_reports_avg_electric_consumption_bug
             self.model_name = self.model_name or car.vehicle_type_name or model_from_slug(self.slug) or None
             if self.model_year is None and car.model_year.isdigit():
                 self.model_year = int(car.model_year)

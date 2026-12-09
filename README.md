@@ -72,7 +72,9 @@ Reports of what works and what doesn't on your model are welcome. Please [open a
 | Engine remote start status, why a start was refused | ➖ | 🧪 ◐ |
 | Cabin PM2.5 | ✅ | ✅ |
 | Air purification last cycle¹⁰ | ✅ | ✅ |
+| Cabin air filter rating (excellent, good, moderate or poor) and a replacement alert at moderate or poor⁹ | ➖ | 🧪 |
 | Software version | ✅ | ✅ |
+| Software installed (when the current software was installed) | ✅ | ✅ |
 | Driving journal: last trip, trips and distance this month (opt in) | ➖ | ✅ |
 | VIN, vehicle info, registration plate | ✅ | ✅ |
 | Car images (every picture of the car as built, as the app shows it, for Lovelace cards) | ✅ | ✅ |
@@ -137,7 +139,7 @@ Reports of what works and what doesn't on your model are welcome. Please [open a
 
 | Platform | Examples |
 | --- | --- |
-| Sensor | State of charge, range, charging status, charger connection, Cold battery, climate status, Climate action, odometer, service sensors, tyre pressures, software version, Connection, Vehicle info, Service plan (only when Polestar has one for the car), Car images, Last charging error, Last command, Air purification last cycle, Next climate timer (climate timers option) |
+| Sensor | State of charge, range, charging status, charger connection, Cold battery, climate status, Climate action, odometer, service sensors, tyre pressures, software version, Software installed, Connection, Vehicle info, Service plan (only when Polestar has one for the car), Car images, Last charging error, Last command, Air purification last cycle, Next climate timer (climate timers option) |
 | Binary sensor | Online, In use, Any door open, Climate active, Engine coolant low, Plugged in, Charging schedule overridden, Alarm triggered, Tyre warning, Service required, 12V battery status, Brake fluid, Washer fluid, Light status, Battery thermal event, doors, windows, bonnet, boot, charge port (not on a Polestar 2) |
 | Device tracker | Location, Parked location |
 | Lock | Lock, Boot lock |

@@ -498,6 +498,50 @@ async def test_type_code_and_software_install_time_are_read(monkeypatch):
 
 
 @pytest.mark.asyncio
+async def test_charging_inlet_is_read_and_shown_with_the_capabilities(monkeypatch):
+    # A Polestar 2 and an XC40 (Nov 2026): charging 43 = 3 (CCS Type 2), 44 = AC, 45 = DC.
+    charging = encode({"inlet": (43, "int32"), "ac": (44, "bool"), "dc": (45, "bool")}, {"inlet": 3, "ac": True, "dc": True})
+    vehicle = _vehicle(monkeypatch, _response(_capable_car(charging=charging)))
+
+    await vehicle.async_load_car_information()
+
+    caps = vehicle.car_capabilities["charging"]
+    assert caps["electric_inlet_type"] == "ccs_type_2"
+    assert caps["supports_ac_charging"] is True and caps["supports_dc_charging"] is True
+
+
+@pytest.mark.asyncio
+async def test_an_unknown_inlet_type_is_left_out(monkeypatch):
+    charging = encode({"inlet": (43, "int32")}, {"inlet": 42})
+    vehicle = _vehicle(monkeypatch, _response(_capable_car(charging=charging)))
+
+    await vehicle.async_load_car_information()
+
+    assert "electric_inlet_type" not in vehicle.car_capabilities.get("charging", {})
+
+
+@pytest.mark.asyncio
+async def test_average_consumption_bug_flag_is_read(monkeypatch):
+    restricted = encode({"version": (6, "string"), "bug": (12, "bool")}, {"version": "5.1.9", "bug": True})
+    vehicle = _vehicle(monkeypatch, _response(_capable_car(flat=encode_message(74, restricted))))
+
+    await vehicle.async_load_car_information()
+
+    assert vehicle.avg_consumption_bug is True
+
+
+@pytest.mark.asyncio
+async def test_average_consumption_is_not_flagged_by_default(monkeypatch):
+    # The Polestar 2's restricted message on 5.1.9 (Nov 2026) holds only the software version.
+    restricted = encode({"version": (6, "string")}, {"version": "5.1.9"})
+    vehicle = _vehicle(monkeypatch, _response(_capable_car(flat=encode_message(74, restricted))))
+
+    await vehicle.async_load_car_information()
+
+    assert vehicle.avg_consumption_bug is False
+
+
+@pytest.mark.asyncio
 async def test_no_install_time_before_a_cars_first_ota(monkeypatch):
     vehicle = _vehicle(monkeypatch, _response(_capable_car()))
 
@@ -510,13 +554,14 @@ async def test_no_install_time_before_a_cars_first_ota(monkeypatch):
 async def test_fields_nothing_names_are_kept_for_diagnostics(monkeypatch):
     from polestar_api.wire import unknown_fields
 
-    charging = encode({"a": (43, "int32"), "b": (44, "int32"), "max": (16, "int32")}, {"a": 3, "b": 1, "max": 20})
+    # 43 and 44 were unnamed until the Volvo Cars iOS app 7.7.0; 46 and 47 still are.
+    charging = encode({"a": (46, "int32"), "b": (47, "int32"), "max": (16, "int32")}, {"a": 3, "b": 1, "max": 20})
     vehicle = _vehicle(monkeypatch, _response(_capable_car(charging=charging)))
 
     await vehicle.async_load_car_information()
 
-    assert unknown_fields(vehicle.car_record.car.charging) == {"unknown_43": 3, "unknown_44": 1}
-    assert "unknown_43" not in repr(vehicle.car_capabilities)  # the Vehicle info attributes stay as they were
+    assert unknown_fields(vehicle.car_record.car.charging) == {"unknown_46": 3, "unknown_47": 1}
+    assert "unknown_46" not in repr(vehicle.car_capabilities)  # the Vehicle info attributes stay as they were
 
 
 @pytest.mark.asyncio

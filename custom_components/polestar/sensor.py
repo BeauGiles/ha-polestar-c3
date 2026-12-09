@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import logging
 import time
-from datetime import timedelta
+from datetime import UTC, datetime, timedelta
 
 from collections.abc import Callable
 from dataclasses import dataclass
@@ -190,6 +190,8 @@ class PolestarSensorDescription(SensorEntityDescription):
     fetch_attr: str | None = None
     required_data: Callable[[PolestarVehicleData], bool] | None = None
     requires_combustion_engine: bool = False
+    # True for the average electric consumption sensors: unknown while the car record says the value is wrong.
+    volvo_can_flag_wrong: bool = False
 
 
 def _charging_error_attributes(errors: Any) -> dict[str, Any]:
@@ -374,6 +376,7 @@ SENSORS: tuple[PolestarSensorDescription, ...] = (
     PolestarSensorDescription(
         key="avg_consumption",
         fetch_attr="avg_consumption",
+        volvo_can_flag_wrong=True,
         translation_key="avg_consumption",
         device_class=SensorDeviceClass.ENERGY_DISTANCE,
         state_class=SensorStateClass.MEASUREMENT,
@@ -384,6 +387,7 @@ SENSORS: tuple[PolestarSensorDescription, ...] = (
     PolestarSensorDescription(
         key="avg_consumption_auto",
         fetch_attr="avg_consumption_auto",
+        volvo_can_flag_wrong=True,
         translation_key="avg_consumption_auto",
         device_class=SensorDeviceClass.ENERGY_DISTANCE,
         state_class=SensorStateClass.MEASUREMENT,
@@ -395,6 +399,7 @@ SENSORS: tuple[PolestarSensorDescription, ...] = (
     PolestarSensorDescription(
         key="avg_consumption_since_charge",
         fetch_attr="avg_consumption_since_charge",
+        volvo_can_flag_wrong=True,
         translation_key="avg_consumption_since_charge",
         device_class=SensorDeviceClass.ENERGY_DISTANCE,
         state_class=SensorStateClass.MEASUREMENT,
@@ -763,7 +768,11 @@ async def async_setup_entry(
         )
         entities = [_sensor_for(coordinator, desc) for desc in SENSORS]
         async_add_entities(async_filter_supported_entities(hass, coordinator, "sensor", entities))
-        info_entities: list[SensorEntity] = [PolestarVinSensor(coordinator), PolestarVehicleInfoSensor(coordinator)]
+        info_entities: list[SensorEntity] = [
+            PolestarVinSensor(coordinator),
+            PolestarVehicleInfoSensor(coordinator),
+            PolestarSoftwareInstalledSensor(coordinator),
+        ]
         vehicle = coordinator.vehicle
         if getattr(vehicle, "battery_capacity_kwh", None):
             info_entities.append(PolestarBatteryCapacitySensor(coordinator))
@@ -779,7 +788,20 @@ async def async_setup_entry(
             async_filter_supported_entities(hass, coordinator, "sensor", [PolestarNextClimateTimerSensor(coordinator)])
         )
         _remove_air_quality_sensors(hass, entry, coordinator.vehicle.vin)
+        _enable_vehicle_info(hass, coordinator.vehicle.vin)
 
+
+
+def _enable_vehicle_info(hass: HomeAssistant, vin: str) -> None:
+    """Vehicle info was off by default before 0.7.2: turn it on where the integration had turned it off.
+
+    One the user turned off themselves (disabled_by USER) stays off.
+    """
+    registry = er.async_get(hass)
+    entity_id = registry.async_get_entity_id("sensor", DOMAIN, f"{vin}_vehicle_info")
+    entry = registry.async_get(entity_id) if entity_id else None
+    if entry is not None and entry.disabled_by is er.RegistryEntryDisabler.INTEGRATION:
+        registry.async_update_entity(entity_id, disabled_by=None)
 
 
 def _remove_air_quality_sensors(hass: HomeAssistant, entry: ConfigEntry, vin: str) -> None:
@@ -814,7 +836,13 @@ class PolestarSensor(PolestarEntity, SensorEntity):
             return None
         if self.entity_description.key == "software_version" and self.coordinator.installed_version_cache:
             return self.coordinator.installed_version_cache  # the installed version, from the car record
+        if self._flagged_wrong():
+            return None
         return _safe(self.entity_description.value_fn, self.coordinator.data)
+
+    def _flagged_wrong(self) -> bool:
+        """Volvo flags this car's average electric consumption as wrong (car record restricted, field 12)."""
+        return self.entity_description.volvo_can_flag_wrong and getattr(self._vehicle, "avg_consumption_bug", False) is True
 
     @property
     def extra_state_attributes(self) -> dict[str, Any]:
@@ -823,6 +851,8 @@ class PolestarSensor(PolestarEntity, SensorEntity):
             attrs.update(self.entity_description.vehicle_attrs_fn(self._vehicle))
         if self.coordinator.data is not None and self.entity_description.attrs_fn is not None:
             attrs.update(self.entity_description.attrs_fn(self.coordinator.data))
+        if self._flagged_wrong():
+            attrs["volvo_reports_wrong_value"] = True
         return attrs
 
 
@@ -1032,7 +1062,7 @@ class PolestarCarImagesSensor(PolestarEntity, SensorEntity):
 
 
 class PolestarVehicleInfoSensor(PolestarEntity, SensorEntity):
-    """Everything the app and C3 report about the car, as attributes. Disabled by default.
+    """Everything the app and C3 report about the car, as attributes. On by default since 0.7.2.
 
     For testing on other cars and markets (for example whether the performance software
     upgrade is applied). The VIN, prices, order numbers and addresses are not included.
@@ -1041,7 +1071,6 @@ class PolestarVehicleInfoSensor(PolestarEntity, SensorEntity):
     _attr_translation_key = "vehicle_info"
     _attr_icon = "mdi:text-box-search-outline"
     _attr_entity_category = EntityCategory.DIAGNOSTIC
-    _attr_entity_registry_enabled_default = False
     _unrecorded_attributes = frozenset({MATCH_ALL})  # one attribute per field: keep them out of the database
 
     def __init__(self, coordinator) -> None:
@@ -1081,6 +1110,27 @@ class PolestarVehicleInfoSensor(PolestarEntity, SensorEntity):
         }
 
 
+
+
+class PolestarSoftwareInstalledSensor(PolestarEntity, SensorEntity):
+    """When the car's current software was installed: the car record's car_software_updated_at (field 92).
+
+    Unknown on a car that hasn't had an over-the-air update yet. Also the ``installed_at`` attribute of Software update.
+    """
+
+    _attr_translation_key = "software_installed"
+    _attr_icon = "mdi:update"
+    _attr_entity_category = EntityCategory.DIAGNOSTIC
+    _attr_device_class = SensorDeviceClass.TIMESTAMP
+
+    def __init__(self, coordinator) -> None:
+        super().__init__(coordinator)
+        self._attr_unique_id = f"{self._vehicle.vin}_software_installed"
+
+    @property
+    def native_value(self) -> datetime | None:
+        seconds = getattr(self._vehicle, "software_installed_at", None)
+        return datetime.fromtimestamp(seconds, tz=UTC) if isinstance(seconds, int) and seconds > 0 else None
 
 
 class PolestarLocationAddress(PolestarEntity, SensorEntity):
