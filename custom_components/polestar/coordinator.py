@@ -485,6 +485,8 @@ class PolestarCoordinator(DataUpdateCoordinator[PolestarVehicleData]):
         self._unsupported_fetches.update(
             f"climate_timer_slot_{slot}" for slot in range(slots + 1, _CLIMATE_TIMER_SLOTS + 1)
         )
+        # What the car record and options rule out; everything else in _unsupported_fetches was learned by asking.
+        self._record_unsupported_fetches = frozenset(self._unsupported_fetches)
         self._climate_timer_lock = asyncio.Lock()
         self._pending_climate_timer: tuple[ParkingClimateTimer, float] | None = None
         self._empty_fetches: set[str] = set()
@@ -909,6 +911,24 @@ class PolestarCoordinator(DataUpdateCoordinator[PolestarVehicleData]):
         self._generation += 1
         return self._generation
 
+    def learned_unsupported(self) -> dict[str, Any]:
+        """What this car answered "not supported" to, to keep across restarts (see unsupported_store.py)."""
+        return {
+            "fetches": sorted(self._unsupported_fetches - self._record_unsupported_fetches),
+            "streams": sorted(self._unsupported_streams),
+        }
+
+    def restore_unsupported(self, saved: dict[str, Any] | None) -> None:
+        """Start from what was learned before the restart, so the first poll doesn't ask again. The daily re-probe
+        counts from when it was saved; the Refresh button re-probes at once."""
+        if not saved:
+            return
+        self._unsupported_fetches.update(saved.get("fetches") or ())
+        self._unsupported_streams.update(saved.get("streams") or ())
+        age = max(0.0, time.time() - float(saved.get("saved_at") or 0.0))
+        if age < _UNSUPPORTED_REPROBE_INTERVAL:
+            self._last_unsupported_probe = time.monotonic() - age
+
     def _claim_unsupported_probe(self) -> bool:
         """Whether this poll should re-probe endpoints that were UNIMPLEMENTED."""
         now = time.monotonic()
@@ -984,7 +1004,7 @@ class PolestarCoordinator(DataUpdateCoordinator[PolestarVehicleData]):
             return tuple(_FETCH_ATTR_LOOKUP)
         now = time.monotonic()
         in_use = self._slow_reads_in_use(data)
-        self.slow_reads_in_use_mode = in_use
+        self.slow_readers_in_use_mode = in_use
         battery = data.battery
         plugged_in = battery is not None and (
             getattr(battery, "is_charging", False)
