@@ -6,6 +6,11 @@ Dates are 2026.
 
 ## Unreleased
 
+### Fixed
+
+- Diagnostics count a stream as `proven` once a subscription has stayed open for a minute, as Volvo C3 does, so working streams no longer show `false` until their second subscription.
+- `sections_without_data` in diagnostics leaves out **last command**, **charging error** and **software**, which stay empty until a command is sent, an error happens or an update is offered.
+
 ## 0.7.2b4 (18 December)
 
 Updating needs nothing: no entity IDs change.

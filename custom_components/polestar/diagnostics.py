@@ -90,7 +90,11 @@ def _stream_diagnostics(coordinator: PolestarCoordinator) -> dict[str, Any]:
         # Same meaning as Volvo C3's: the stream has pushed a change (not just the current state on connecting), and
         # it is a real stream rather than a one-off reply (it has pushed, or the server kept reconnecting it).
         info["pushes_updates"] = info["pushed_updates"] > 0
-        info["proven"] = info["pushes_updates"] or info["subscriptions"] >= 2
+        # As Volvo C3 decides it: a push, a second subscription, or one held open for a while (a one-off reply ends
+        # at once) proves it is a real stream.
+        info["proven"] = (
+            info["pushes_updates"] or info["subscriptions"] >= 2 or (info["last_session_s"] or 0) >= _PROVEN_AFTER_S
+        )
         last_at = (getattr(coordinator, "stream_last_data_at", None) or {}).get(attr)
         info["last_line_at"] = datetime.fromtimestamp(last_at, UTC).isoformat() if last_at else None
         if task is not None and task.done() and not task.cancelled():
@@ -101,11 +105,19 @@ def _stream_diagnostics(coordinator: PolestarCoordinator) -> dict[str, Any]:
     return streams
 
 
+_PROVEN_AFTER_S = 60
+# Empty until something happens (a command, a charging error, an update offered): not a sign of missing data.
+_EMPTY_UNTIL_SOMETHING_HAPPENS = frozenset({"last_command", "charging_error", "software"})
+
+
 def _sections_without_data(data: Any) -> list[str]:
     if data is None:
         return []
     fields = getattr(data, "__dataclass_fields__", None) or vars(data)
-    return sorted(name for name in fields if getattr(data, name, None) in (None, [], {}, ""))
+    return sorted(
+        name for name in fields
+        if name not in _EMPTY_UNTIL_SOMETHING_HAPPENS and getattr(data, name, None) in (None, [], {}, "")
+    )
 
 
 def _discovery_diagnostics(api: Any) -> dict[str, Any] | None:
