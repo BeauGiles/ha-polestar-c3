@@ -6,6 +6,10 @@ Dates are 2026.
 
 ## Unreleased
 
+## 0.7.2b4 (18 December)
+
+Updating needs nothing: no entity IDs change.
+
 ### Added
 
 - Diagnostics now show, for each stream, whether it has pushed a change (`pushes_updates`), whether it is a real stream (`proven`) and when it last delivered (`last_line_at`); the data sections the car has given nothing for yet (`sections_without_data`); the **Live updates** and **Climate timers** options; and the regional server the integration is using (`c3_discovery`).
