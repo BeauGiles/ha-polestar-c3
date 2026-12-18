@@ -45,7 +45,7 @@ Reports of what works and what doesn't on your model are welcome. Please [open a
 | Last command (how the car or Volvo answered the last command sent from Home Assistant: sent or failed with the reason; done or delivered when the reply says so) | ✅ | ✅ |
 | Saved charge locations, "at charge location" | 🧪 ◐ | 🧪 ◐ |
 | Location, with address | ✅ | ✅ |
-| Parked location | ✅ | ➖ |
+| Parked location, as a tracker of its own (Volvo C3's Location is the parked location: Volvo doesn't stream the position) | ✅ | ➖ |
 | Altitude, heading, speed⁵ | ◐ | ➖ |
 | Doors (and any door open), windows, bonnet, boot | ✅ | ✅ |
 | Sunroof | ➖ | ◐ |

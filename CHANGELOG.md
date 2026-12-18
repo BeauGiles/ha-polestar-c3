@@ -9,6 +9,7 @@ Dates are 2026.
 ### Changed
 
 - The **create, update and delete charge location** actions are refused until the car has a saved charge location: save the first one in the Polestar app. The car record doesn't say whether a car supports charge locations (a Polestar 2's allows 20 though the app offers none), so a saved one is the only sure sign. Update and delete also refuse an id the car doesn't have, and list the saved ones.
+- `sections_without_data` in diagnostics leaves out the sections the car doesn't support, which are already in `unsupported_fetches`, so it lists only what the car supports but hasn't given yet (#193).
 
 ## 0.7.2 (18 December)
 

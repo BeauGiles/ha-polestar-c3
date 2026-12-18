@@ -146,6 +146,8 @@ def test_sections_without_data_lists_empty_fields(monkeypatch):
 
     assert diagnostics._sections_without_data(Data(charge_locations=[])) == ["charge_locations", "health", "weather"]
     assert diagnostics._sections_without_data(None) == []
+    # sections the car doesn't support are listed in unsupported_fetches instead
+    assert diagnostics._sections_without_data(Data(charge_locations=[]), {"health"}) == ["charge_locations", "weather"]
 
 
 def test_discovery_reports_the_server_in_use(monkeypatch):
