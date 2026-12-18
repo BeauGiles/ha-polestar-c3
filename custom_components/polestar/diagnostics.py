@@ -110,8 +110,12 @@ _PROVEN_AFTER_S = 60
 _EMPTY_UNTIL_SOMETHING_HAPPENS = frozenset({"last_command", "charging_error", "software"})
 
 
+def _hidden_sections(coordinator: Any) -> set[str]:
+    return set(getattr(coordinator, "_no_data_fetches", None) or ())
+
+
 def _sections_without_data(data: Any, unsupported: Any = ()) -> list[str]:
-    """Sections the car supports but has given nothing for yet. Unsupported ones are in unsupported_fetches."""
+    """Sections the car supports but has given nothing for yet. Others are in unsupported_fetches or hidden_sections."""
     if data is None:
         return []
     fields = getattr(data, "__dataclass_fields__", None) or vars(data)
@@ -247,8 +251,12 @@ def _coordinator_diagnostics(coordinator: PolestarCoordinator) -> dict[str, Any]
         # Why streams resubscribe when they do (as Volvo C3 reports it), and whether slow reads use their in-use rates.
         "stream_pacing": coordinator.stream_pacing() if hasattr(coordinator, "stream_pacing") else None,
         "slow_readers_in_use_mode": getattr(coordinator, "slow_readers_in_use_mode", None),
-        # Data sections the car supports but has given nothing for yet (None or empty); unsupported ones are left out.
-        "sections_without_data": _sections_without_data(coordinator.data, coordinator._unsupported_fetches),
+        # Data sections the car supports but has given nothing for yet (None or empty); unsupported and hidden ones are left out.
+        "sections_without_data": _sections_without_data(
+            coordinator.data, coordinator._unsupported_fetches | _hidden_sections(coordinator)
+        ),
+        # Sections hidden since the first poll because the car answered with nothing (their entities are hidden).
+        "hidden_sections": sorted(_hidden_sections(coordinator)),
         "live_updates": getattr(coordinator, "_live_updates", True),
         "climate_timers": getattr(coordinator, "climate_timers", None),
         # What happened over the last 24 hours (at most 5,000 lines, oldest first): stream connections, usage mode,
