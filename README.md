@@ -114,7 +114,7 @@ Reports of what works and what doesn't on your model are welcome. Please [open a
 | Parking climate timers: calendars (opt in) | ✅ | ✅ |
 | Parking climate timers: temperature, heating, battery preconditioning (opt in) | ◐ | 🧪 ◐ |
 | Software update: schedule, install, cancel | ✅ | 🧪 |
-| Manage saved charge locations (services) | 🧪 ◐ | ➖ |
+| Manage saved charge locations (services) | 🧪 ◐ | 🧪 ◐ |
 
 11. Cars with an opening sunroof. All Polestars have a fixed glass roof.
 12. Petrol, diesel and plug-in hybrid cars that report it. Hidden on electric cars.
