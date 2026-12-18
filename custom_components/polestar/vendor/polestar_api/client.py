@@ -48,6 +48,8 @@ class PolestarApi:
         await self._auth.authenticate(self._email, self._password)
         token = await self._auth.ensure_valid_token()
         endpoint = await discover_c3_endpoint(token)
+        # The regional C3 server discovery chose, for diagnostics.
+        self.c3_endpoint = endpoint
         self._connection = GrpcConnection(
             host=endpoint.host,
             port=endpoint.port,

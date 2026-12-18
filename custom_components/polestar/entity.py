@@ -111,7 +111,8 @@ class PolestarEntity(CoordinatorEntity[PolestarCoordinator]):
             identifiers={(DOMAIN, v.vin)},
             name=" ".join(name_parts),
             manufacturer="Polestar",
-            model=v.model_name,
+            # "Polestar 2 (2026)", like Volvo C3's "XC40 (2023)".
+            model=f"{v.model_name} ({v.model_year})" if v.model_name and v.model_year else v.model_name,
             serial_number=v.vin,
             sw_version=(
                 self.coordinator.installed_version_cache

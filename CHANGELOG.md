@@ -6,6 +6,15 @@ Dates are 2026.
 
 ## Unreleased
 
+### Added
+
+- Diagnostics now show, for each stream, whether it has pushed a change (`pushes_updates`), whether it is a real stream (`proven`) and when it last delivered (`last_line_at`); the data sections the car has given nothing for yet (`sections_without_data`); the **Live updates** and **Climate timers** options; and the regional server the integration is using (`c3_discovery`).
+
+### Changed
+
+- An entry set up by entering the VIN is now titled with the car's model and year (for example **Polestar 2 2026**), like one picked from the list, instead of `Polestar (<VIN>)`. Existing entries with that automatic title are renamed when the integration loads; a title you chose is kept.
+- The device's model now includes the year, for example **Polestar 2 (2026)**. No entity IDs or device names change.
+
 ## 0.7.2b3 (18 December)
 
 Updating needs nothing: no entity IDs change.
