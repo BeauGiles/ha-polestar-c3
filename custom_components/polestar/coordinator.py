@@ -1211,8 +1211,10 @@ class PolestarCoordinator(DataUpdateCoordinator[PolestarVehicleData]):
             self._check_early_stop(data.climate)
             self._reread_timers_after_timer_climate(previous, data)
         self.last_update_success = True
-        if poll_is_active(data) or car_awake(data.availability):
-            self._wake_streams("car active")  # resubscribe parked streams now: something is happening
+        # Resubscribe parked streams now: something is happening. Not for charging alone: the battery changes every few
+        # seconds then, and only _CHARGING_STREAMS need to stay live (plugging in wakes the rest once).
+        if poll_is_active(data, charging_counts=False) or car_awake(data.availability):
+            self._wake_streams("car active")
         if self._adapt_poll_interval(data) and hasattr(self, "_schedule_refresh"):
             self._schedule_refresh()  # start the new interval now, not after the next poll
         return True

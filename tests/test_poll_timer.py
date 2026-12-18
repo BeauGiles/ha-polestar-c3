@@ -349,3 +349,21 @@ async def test_the_parked_battery_wait_is_counted_in_seconds_and_ends_on_activit
     monkeypatch.setattr(module.asyncio, "wait_for", timed_out)
     await coordinator._resubscribe_pause(0.0, "battery")
     assert coordinator._reconnects == {"parked wait cut short: command": 1, "parked wait (30 s)": 1}
+
+
+def test_battery_updates_while_charging_do_not_wake_the_parked_streams(monkeypatch):
+    from types import SimpleNamespace
+
+    module, _ = _load(monkeypatch, FakeRegistry())
+    coordinator = _push_coordinator(module)
+    woken = []
+    coordinator._wake_streams = lambda reason="other": woken.append(reason)
+
+    def apply(attr, value):
+        coordinator._async_apply_values({attr: value}, coordinator.next_fetch_generation())
+
+    apply("battery", SimpleNamespace(is_charging=True, charge_level=85))
+    apply("battery", SimpleNamespace(is_charging=True, charge_level=86))
+    assert "car active" not in woken
+    apply("climate", SimpleNamespace(is_active=True))  # something else is happening: wake them
+    assert woken[-1] == "car active"
