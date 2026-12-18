@@ -7,6 +7,7 @@ import importlib.util
 import sys
 import types
 from pathlib import Path
+import asyncio
 from types import SimpleNamespace
 
 import pytest
@@ -1117,3 +1118,31 @@ def test_slow_readers_in_use_mode_is_known_before_the_second_poll(monkeypatch):
     coordinator = _coordinator(module, SimpleNamespace(vin="VIN"))
     coordinator.data = None
     assert coordinator.slow_readers_in_use_mode is False
+
+
+def _location(location_id, alias):
+    return SimpleNamespace(location_id=location_id, location_alias=alias)
+
+
+@pytest.mark.parametrize(
+    ("call", "kwargs"),
+    [
+        ("async_create_charge_location", {"alias": "Home"}),
+        ("async_update_charge_location", {"location_id": "home", "alias": "House"}),
+        ("async_delete_charge_location", {"location_id": "home"}),
+    ],
+)
+def test_charge_location_actions_wait_for_a_saved_location(monkeypatch, call, kwargs):
+    module, _ = _load(monkeypatch, FakeRegistry())
+    coordinator = _coordinator(module, SimpleNamespace(vin="VIN"))
+    coordinator.data = SimpleNamespace(charge_locations=[])
+    with pytest.raises(Exception, match="no saved charge locations"):
+        asyncio.run(getattr(coordinator, call)(**kwargs))
+
+
+def test_charge_location_actions_refuse_an_unknown_id(monkeypatch):
+    module, _ = _load(monkeypatch, FakeRegistry())
+    coordinator = _coordinator(module, SimpleNamespace(vin="VIN"))
+    coordinator.data = SimpleNamespace(charge_locations=[_location("home", "Home")])
+    with pytest.raises(Exception, match=r"no saved charge location with id hom\. Saved: Home \(home\)"):
+        asyncio.run(coordinator.async_delete_charge_location("hom"))

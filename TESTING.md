@@ -18,7 +18,7 @@ These need only an XC40 Recharge or a Polestar 2, and will be ticked off first.
 
 | Feature | Cars | How to check |
 |---|---|---|
-| Saved charge locations, at charge location, managing them (services) | Cars with charge locations saved in the app (the Polestar 2 has none) | Do the locations match the app, does At charge location turn on when parked at one, and do the create, update and delete actions show in the app? |
+| Saved charge locations, at charge location, managing them (services) | Cars with charge locations saved in the app (the Polestar 2 has none) | Do the locations match the app, does At charge location turn on when parked at one, and do the create, update and delete actions show in the app? The actions refuse until the car has a saved location, so save one in the app first. |
 | Service plan | Cars with a prepaid service contract | Do the products, end dates and mileage limits match the app? |
 | Controls for a car with one climate timer | A Polestar 4 (or any car with one climate timer slot) | With the Climate timers option on: set the departure time with no timer, turn repeat weekly on, tap several days quickly, turn repeat off. The app should show the same each time. |
 | Battery thermal event | Any | Tell us if this sensor ever turns on, and what the car showed. |
