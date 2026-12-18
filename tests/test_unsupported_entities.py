@@ -1110,3 +1110,10 @@ def test_old_saved_unsupported_reads_are_probed_again(monkeypatch):
     coordinator._record_unsupported_fetches = frozenset()
     coordinator.restore_unsupported({"fetches": ["dashboard"], "streams": [], "saved_at": time.time() - 2 * 86400})
     assert coordinator._claim_unsupported_probe() is True
+
+
+def test_slow_readers_in_use_mode_is_known_before_the_second_poll(monkeypatch):
+    module, _ = _load(monkeypatch, FakeRegistry())
+    coordinator = _coordinator(module, SimpleNamespace(vin="VIN"))
+    coordinator.data = None
+    assert coordinator.slow_readers_in_use_mode is False

@@ -947,6 +947,12 @@ class PolestarCoordinator(DataUpdateCoordinator[PolestarVehicleData]):
     def _fetch_times(self) -> dict[str, float]:
         return self.__dict__.setdefault("_fetched_at", {})
 
+    @property
+    def slow_readers_in_use_mode(self) -> bool:
+        """For diagnostics: whether slow reads follow their in-use rates now. Read from the current data, so it is
+        known from the first poll (it used to be set only from the second)."""
+        return self._slow_reads_in_use(getattr(self, "data", None))
+
     def _slow_reads_in_use(self, data: PolestarVehicleData | None) -> bool:
         """Someone is using the car, the climate runs, or a trip just ended: slow attrs follow their in-use cadence."""
         if data is None:
@@ -1004,7 +1010,6 @@ class PolestarCoordinator(DataUpdateCoordinator[PolestarVehicleData]):
             return tuple(_FETCH_ATTR_LOOKUP)
         now = time.monotonic()
         in_use = self._slow_reads_in_use(data)
-        self.slow_readers_in_use_mode = in_use
         battery = data.battery
         plugged_in = battery is not None and (
             getattr(battery, "is_charging", False)
