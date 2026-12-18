@@ -111,7 +111,8 @@ _INVALID_ARGUMENT_UNSUPPORTED_AFTER = 3
 # A stream that stops pushing without erroring is indistinguishable from a healthy
 # idle one, so resubscribe after this many poll intervals of silence.
 _STREAM_STALE_POLL_INTERVALS = 3
-# Availability (usage mode) has no stream: refresh it this often between the full polls.
+# Usage mode is streamed (GetAvailability). While that stream is down, or before it has delivered, the availability
+# loop polls it this often instead.
 _AVAILABILITY_REFRESH_SECONDS = 60.0
 # The Target SoC and amp limit are changed in the app with no push to us; re-read this often (and right after a
 # change from Home Assistant).
@@ -1204,6 +1205,9 @@ class PolestarCoordinator(DataUpdateCoordinator[PolestarVehicleData]):
         "precleaning": "stream_precleaning",
         "odometer": "stream_odometer",
         "charging_error": "stream_charging_errors",
+        # Usage mode: shows the car going in use (and back) as the car reports it. Before 0.7.2b2 it was polled, and
+        # the "In use" state showed up to 10 minutes late (18 Dec 2026: in use at 14:51:36, shown at 14:56:47).
+        "availability": "stream_availability",
     }
 
     async def async_start_streams(self) -> None:
@@ -1231,7 +1235,8 @@ class PolestarCoordinator(DataUpdateCoordinator[PolestarVehicleData]):
     ) -> None:
         """Check usage mode every minute while the car is in use, and the charge limits every 5 minutes.
 
-        Usage mode has no stream, so on the 10 minute poll a whole trip can pass unseen. Until 30 Nov 2026 this read
+        Usage mode is streamed; this polls it only while that stream is down or has yet to deliver, since on the
+        10 minute poll a whole trip can pass unseen. Until 30 Nov 2026 this read
         availability, Target SoC and amp limit every minute around the clock (about 4,300 calls a day). Now, while
         the car is parked, the loop waits: a stream showing activity (unlocked, a door, the climate, the car moving)
         wakes it, and the normal poll still reads availability. The Target SoC and amp limit are changed in the app
@@ -1240,7 +1245,11 @@ class PolestarCoordinator(DataUpdateCoordinator[PolestarVehicleData]):
         limits_due = 0.0
         while True:
             now = time.monotonic()
-            attrs = ["availability"] if self._availability_watch_wanted(now) else []
+            attrs = (
+                ["availability"]
+                if self._availability_watch_wanted(now) and not self._stream_delivering("availability")
+                else []
+            )
             if now >= limits_due:
                 attrs += ["target_soc", "amp_limit"]
                 limits_due = now + limits_every

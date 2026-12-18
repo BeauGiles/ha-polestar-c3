@@ -858,6 +858,36 @@ async def test_availability_loop_checks_every_interval_while_driving(monkeypatch
 
 
 @pytest.mark.asyncio
+async def test_availability_loop_leaves_usage_mode_to_a_delivering_stream(monkeypatch):
+    import asyncio
+
+    coordinator, calls = _loop_coordinator(monkeypatch, "DRIVING")
+    stream = asyncio.create_task(asyncio.sleep(3600))
+    coordinator._stream_tasks["availability"] = stream
+    coordinator._streamed_attrs.add("availability")
+
+    async def fake_refresh(*attrs):
+        calls.append(attrs)
+        if len(calls) == 2:
+            raise asyncio.CancelledError
+
+    coordinator.async_request_attrs_refresh = fake_refresh
+    task = asyncio.create_task(coordinator._async_availability_loop(interval=0.001, limits_every=0.002))
+    try:
+        with pytest.raises(asyncio.CancelledError):
+            await task
+    finally:
+        stream.cancel()
+    # The stream covers usage mode: only the charge limits are read.
+    assert calls == [("target_soc", "amp_limit"), ("target_soc", "amp_limit")]
+
+
+def test_usage_mode_is_streamed(monkeypatch):
+    coordinator_module, _ = _load(monkeypatch, FakeRegistry())
+    assert coordinator_module.PolestarCoordinator._STREAMS["availability"] == "stream_availability"
+
+
+@pytest.mark.asyncio
 async def test_availability_loop_sleeps_while_parked_until_a_stream_shows_activity(monkeypatch):
     import asyncio
 

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections.abc import AsyncIterator
 from typing import TYPE_CHECKING
 
 from .. import grpc as grpc_call
@@ -30,7 +31,25 @@ class AvailabilityServiceClient:
             request.to_bytes(),
             metadata=metadata,
         )
-        raw = decode(data, {3: ("availability", "message")})
-        if raw.get("availability"):
-            return Availability.from_bytes(raw["availability"])
-        return None
+        return _parse(data)
+
+    async def stream(self) -> AsyncIterator[Availability]:
+        """Stream usage mode and availability (server-push). The first message is the current state."""
+        request = VehicleRequest(vin=self._vin)
+        metadata = await self._connection.get_metadata(self._vin)
+        async for data in grpc_call.unary_stream(
+            self._connection.channel,
+            f"{self._svc}/GetAvailability",
+            request.to_bytes(),
+            metadata=metadata,
+        ):
+            availability = _parse(data)
+            if availability is not None:
+                yield availability
+
+
+def _parse(data: bytes) -> Availability | None:
+    raw = decode(data, {3: ("availability", "message")})
+    if raw.get("availability"):
+        return Availability.from_bytes(raw["availability"])
+    return None
