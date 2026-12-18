@@ -6,6 +6,10 @@ Dates are 2026.
 
 ## Unreleased
 
+## 0.7.2b5 (18 December)
+
+Updating needs nothing: no entity IDs change.
+
 ### Fixed
 
 - Diagnostics count a stream as `proven` once a subscription has stayed open for a minute, as Volvo C3 does, so working streams no longer show `false` until their second subscription.
