@@ -1,0 +1,40 @@
+# How updates work
+
+How Polestar C3 keeps Home Assistant up to date while making as few requests as it can. The intervals are set in [Options](../README.md#options).
+
+Battery, location, doors and locks, and the car's usage mode are streamed in real time, so polling mainly covers the rest. **In use** and **Connection** follow the usage mode stream, so they change within seconds of the car being unlocked or driven. A streamed value is only polled when its stream has stopped, or every 30 minutes as a safety net.
+
+Polestar ends each stream after about 2 minutes, and each resubscribe is a request, so streams resubscribe only as often as they need to:
+
+| When | Streams resubscribe |
+| --- | --- |
+| Something happens (a door, unlock, plug in, end of a trip, a command) | At once |
+| In use | At once, except odometer, climate and air purification, which only change at the start or end of a trip: they wait until the trip ends |
+| Charging | Battery and charging error at once; the rest as if parked |
+| Parked | After 5 minutes; odometer and location after 15 |
+| Always: doors and locks (the lookout) | After 30 seconds, so a door, unlock or the alarm shows within about 30 seconds and wakes the rest |
+
+The charging error stream is only open while the car is plugged in or just after a command, since a charging error can't happen otherwise.
+
+Data that changes slowly is read less often than the poll:
+
+| Data | How often |
+| --- | --- |
+| Weather and health | Every 15 minutes (5 while in use) |
+| Trip dashboard | Every 15 minutes (every poll while in use) |
+| Charge and climate timer settings | The **Settings check interval** option while parked and unplugged; every 5 minutes while in use or plugged in |
+| Parked location | Every 15 minutes (every poll while in use, and 1 and 3 minutes after a trip ends) |
+| Charge now override | Every poll while plugged in, hourly otherwise |
+| Charge locations | Every 15 minutes¹ |
+| Software updates, connectivity, outside air quality and pollen | Hourly |
+| Car record (capabilities) | Daily |
+
+1. Whether the car is at one is read only when it has saved locations.
+
+- **Refresh** reads all of it at once, re-checks features the car didn't support, and re-reads the car record.
+- What the car answers "not supported" to is remembered for that car across restarts, so startup doesn't ask again. It is re-checked daily.
+- A car that reports it is unreachable (power saving or no internet) for an hour is polled at three times the idle interval (at most every 30 minutes).
+- If Polestar answers "too many requests", polling pauses for 5 minutes, doubling each time it happens again, up to an hour.
+- Diagnostics show how long ago each value was polled and how often that happened.
+
+For what one car actually did, see [Diagnostics](diagnostics.md): its event history shows each stream connecting and closing, and each poll interval change.
