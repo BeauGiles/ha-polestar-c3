@@ -292,7 +292,7 @@ async def test_the_doors_stream_keeps_resubscribing_every_30_seconds_while_parke
     assert sleeps == [module.STREAM_LOOKOUT_RESUBSCRIBE_SECONDS]
 
 
-def test_charging_only_keeps_the_battery_and_error_streams_lively(monkeypatch):
+def test_charging_only_keeps_the_battery_error_and_climate_streams_lively(monkeypatch):
     from types import SimpleNamespace
 
     module, _ = _load(monkeypatch, FakeRegistry())
@@ -300,7 +300,8 @@ def test_charging_only_keeps_the_battery_and_error_streams_lively(monkeypatch):
     coordinator.data = module.PolestarVehicleData(battery=SimpleNamespace(is_charging=True))
     assert coordinator._streams_lively("battery")
     assert coordinator._streams_lively("charging_error")
-    for attr in ("climate", "odometer", "location", "precleaning"):
+    assert coordinator._streams_lively("climate")
+    for attr in ("availability", "odometer", "location", "precleaning"):
         assert not coordinator._streams_lively(attr)
     # Climate running keeps everything lively, charging or not.
     coordinator.data = module.PolestarVehicleData(
@@ -313,7 +314,7 @@ def test_charging_only_keeps_the_battery_and_error_streams_lively(monkeypatch):
 @pytest.mark.parametrize(
     ("attr", "seconds"),
     [("battery", "STREAM_BATTERY_PARKED_RESUBSCRIBE_SECONDS"), ("odometer", "STREAM_QUIET_PARKED_RESUBSCRIBE_SECONDS"), ("location", "STREAM_QUIET_PARKED_RESUBSCRIBE_SECONDS"),
-     ("climate", "STREAM_PARKED_RESUBSCRIBE_SECONDS"), ("precleaning", "STREAM_PARKED_RESUBSCRIBE_SECONDS")],
+     ("climate", "STREAM_CLIMATE_PARKED_RESUBSCRIBE_SECONDS"), ("availability", "STREAM_PARKED_RESUBSCRIBE_SECONDS"), ("precleaning", "STREAM_PARKED_RESUBSCRIBE_SECONDS")],
 )
 async def test_each_stream_has_its_own_wait_while_parked(monkeypatch, attr, seconds):
     module, _ = _load(monkeypatch, FakeRegistry())
