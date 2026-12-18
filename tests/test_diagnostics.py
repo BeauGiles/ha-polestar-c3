@@ -159,3 +159,18 @@ def test_discovery_reports_the_server_in_use(monkeypatch):
         "rest_url": "https://cepmobtoken.kr.prod.c3.volvocars.com",
     }
     assert diagnostics._discovery_diagnostics(None) is None  # demo mode
+
+
+def test_sections_empty_until_something_happens_are_left_out(monkeypatch):
+    from dataclasses import dataclass
+
+    diagnostics = _load_diagnostics(monkeypatch)
+
+    @dataclass
+    class Data:
+        dashboard: object = None
+        last_command: object = None
+        charging_error: object = None
+        software: object = None
+
+    assert diagnostics._sections_without_data(Data()) == ["dashboard"]
