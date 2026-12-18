@@ -60,6 +60,14 @@ BINARY_SENSORS: tuple[PolestarBinarySensorDescription, ...] = (
         device_class=BinarySensorDeviceClass.PLUG,
         value_fn=lambda d: d.battery.is_plugged_in if d.battery else None,
     ),
+    # The same as the Charging switch. Home Assistant's battery icons only look for this device class.
+    PolestarBinarySensorDescription(
+        key="is_charging",
+        translation_key="is_charging",
+        device_class=BinarySensorDeviceClass.BATTERY_CHARGING,
+        entity_category=EntityCategory.DIAGNOSTIC,
+        value_fn=lambda d: d.battery.is_charging if d.battery else None,
+    ),
     PolestarBinarySensorDescription(
         key="any_door_open",
         icon_on="mdi:car-door-lock-open",
@@ -273,8 +281,8 @@ BINARY_SENSORS: tuple[PolestarBinarySensorDescription, ...] = (
 )
 
 
-# Replaced by the Charging and Air Purification switches and by Available / Connection (19 Nov 2026).
-REMOVED_BINARY_SENSOR_KEYS = ("is_charging", "precleaning_running", "connected", "remote_function_data_sharing")
+# Replaced by the Air Purification switch and by Available / Connection (19 Nov 2026).
+REMOVED_BINARY_SENSOR_KEYS = ("precleaning_running", "connected", "remote_function_data_sharing")
 
 
 async def async_setup_entry(

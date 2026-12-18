@@ -133,6 +133,9 @@
       "in_use": {
         "name": "In use"
       },
+      "is_charging": {
+        "name": "Charging"
+      },
       "is_plugged_in": {
         "name": "Plugged in"
       },
