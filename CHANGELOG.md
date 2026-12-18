@@ -6,6 +6,10 @@ Dates are 2026.
 
 ## Unreleased
 
+## 0.7.3b3 (19 December)
+
+Updating needs nothing: no entity IDs change.
+
 ### Changed
 
 - **Climate** started from the Polestar app or by a timer shows sooner. While parked, the climate stream now reconnects after 1 minute instead of 5, and while charging it stays live. This is about 275 more requests a day.
