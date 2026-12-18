@@ -6,6 +6,11 @@ Dates are 2026.
 
 ## Unreleased
 
+### Changed
+
+- Setup says why a car may not be listed (the account isn't its owner) and to check that the car has been shared with the account before entering its VIN. The picker's last choice is now **My car is not listed (enter its VIN)**.
+- A VIN typed in setup must now look like a VIN. Setup and **Reconfigure** also try to read the car, and stop if Polestar says the account may not access it. A car that is offline is still accepted.
+
 ## 0.7.2b2 (18 December)
 
 Updating needs nothing: no entity IDs change.

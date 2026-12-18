@@ -44,7 +44,7 @@
       },
       "guest_vin": {
         "title": "Enter VIN manually",
-        "description": "No vehicles were found on this account. This is normal for secondary users and guests. Enter the VIN of the vehicle you have access to.\n\nBattery, location, climate, and door/lock status are updated in real-time via streaming. The polling interval controls how often other data is fetched: odometer, tyre health, charging settings, charge locations, climate timers, weather, and OTA updates.",
+        "description": "Enter the car's VIN. A car may not be listed if this account isn't its owner, which is normal for secondary users and guests. First check that the owner has shared the car with this account: entering the VIN doesn't give the account access.\n\nBattery, location, climate, and door/lock status are updated in real-time via streaming. The polling interval controls how often other data is fetched: odometer, tyre health, charging settings, charge locations, climate timers, weather, and OTA updates.",
         "data": {
           "vin": "VIN (Vehicle Identification Number)",
           "update_interval": "Polling interval (seconds)",
@@ -76,7 +76,9 @@
     "error": {
       "invalid_auth": "Invalid email or password",
       "mfa_required": "Polestar wants this account to finish a step first, such as a one-time code by text message or accepting new terms. Sign in once at polestar.com or in the Polestar app with this account, then try again.",
-      "cannot_connect": "Could not connect to Polestar"
+      "cannot_connect": "Could not connect to Polestar",
+      "invalid_vin": "That isn't a VIN. A VIN is 17 letters and numbers, and never uses I, O or Q.",
+      "no_access": "This account can't access that car. Check the VIN, and that the owner has shared the car with this account."
     },
     "abort": {
       "already_configured": "This vehicle is already configured",

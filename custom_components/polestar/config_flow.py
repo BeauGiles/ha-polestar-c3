@@ -10,11 +10,12 @@ import voluptuous as vol
 from homeassistant.config_entries import ConfigFlow, ConfigFlowResult, OptionsFlow
 from homeassistant.const import CONF_EMAIL, CONF_PASSWORD
 
-from polestar_api import PolestarApi
+from polestar_api import PolestarApi, Vehicle
 from polestar_api.auth import MemoryTokenStore
 from polestar_api.exceptions import AuthError, MfaRequiredError
 
 from .utils import entry_title
+from .vin_access import car_is_refused, is_valid_vin
 from .const import (
     CONF_DEMO,
     CONF_ACTIVE_INTERVAL,
@@ -55,7 +56,7 @@ def _vehicle_options_schema(
 ) -> vol.Schema:
     """Schema for the vehicle picker step (owner accounts)."""
     options = dict(vehicles)
-    options[_GUEST_SENTINEL] = "My vehicle is not listed (secondary user / guest)"
+    options[_GUEST_SENTINEL] = "My car is not listed (enter its VIN)"
     return vol.Schema(
         {
             vol.Required(CONF_VIN): vol.In(options),
@@ -189,7 +190,7 @@ class PolestarConfigFlow(ConfigFlow, domain=DOMAIN):
                     self._vehicles[v.vin] = label
 
                 if not self._vehicles:
-                    # No vehicles found — likely a secondary user / guest account.
+                    # No vehicles listed: often a secondary user / guest account.
                     return await self.async_step_guest_vin()
 
                 return await self.async_step_vehicle()
@@ -235,32 +236,61 @@ class PolestarConfigFlow(ConfigFlow, domain=DOMAIN):
             data_schema=_vehicle_options_schema(self._vehicles),
         )
 
+    async def _async_check_car(self, email: str, password: str, vin: str) -> str | None:
+        """Sign in and try to read the car. Returns an error key, or None to carry on."""
+        api = PolestarApi(email, password, token_store=MemoryTokenStore())
+        try:
+            await api.async_init()
+            if await car_is_refused(Vehicle(vin=vin, connection=api._connection)):
+                return "no_access"
+        except MfaRequiredError:
+            return "mfa_required"
+        except AuthError:
+            return "invalid_auth"
+        except Exception:
+            _LOGGER.exception("Unexpected error while checking access to the car")
+            return "cannot_connect"
+        finally:
+            try:
+                await api.close()
+            except Exception:
+                pass
+        return None
+
     async def async_step_guest_vin(
         self, user_input: dict[str, Any] | None = None
     ) -> ConfigFlowResult:
         """Manual VIN entry for secondary user / guest accounts."""
+        errors: dict[str, str] = {}
+
         if user_input is not None:
             vin = user_input[CONF_VIN].upper().strip()
             interval = user_input.get(CONF_UPDATE_INTERVAL, DEFAULT_UPDATE_INTERVAL)
             plate = _normalise_plate(user_input.get(CONF_REGISTRATION_PLATE))
 
-            await self.async_set_unique_id(vin)
-            self._abort_if_unique_id_configured()
+            if not is_valid_vin(vin):
+                errors[CONF_VIN] = "invalid_vin"
+            else:
+                await self.async_set_unique_id(vin)
+                self._abort_if_unique_id_configured()
 
-            return self.async_create_entry(
-                title=f"Polestar ({vin})",
-                data={
-                    CONF_EMAIL: self._email,
-                    CONF_PASSWORD: self._password,
-                    CONF_VIN: vin,
-                },
-                options={CONF_UPDATE_INTERVAL: interval, **({CONF_REGISTRATION_PLATE: plate} if plate else {})},
-            )
+                error = await self._async_check_car(self._email, self._password, vin)
+                if error is None:
+                    return self.async_create_entry(
+                        title=f"Polestar ({vin})",
+                        data={
+                            CONF_EMAIL: self._email,
+                            CONF_PASSWORD: self._password,
+                            CONF_VIN: vin,
+                        },
+                        options={CONF_UPDATE_INTERVAL: interval, **({CONF_REGISTRATION_PLATE: plate} if plate else {})},
+                    )
+                errors["base"] = error
 
-        return self.async_show_form(
-            step_id="guest_vin",
-            data_schema=_guest_vin_schema(),
-        )
+        schema = _guest_vin_schema()
+        if user_input is not None:
+            schema = self.add_suggested_values_to_schema(schema, user_input)
+        return self.async_show_form(step_id="guest_vin", data_schema=schema, errors=errors)
 
     async def async_step_demo_vin(
         self, user_input: dict[str, Any] | None = None
@@ -351,26 +381,13 @@ class PolestarConfigFlow(ConfigFlow, domain=DOMAIN):
         if user_input is not None:
             email = user_input[CONF_EMAIL].strip()
             password = user_input[CONF_PASSWORD]
-            api = PolestarApi(email, password, token_store=MemoryTokenStore())
-            try:
-                await api.async_init()
-            except MfaRequiredError:
-                errors["base"] = "mfa_required"
-            except AuthError:
-                errors["base"] = "invalid_auth"
-            except Exception:
-                _LOGGER.exception("Unexpected error during reconfigure")
-                errors["base"] = "cannot_connect"
-            else:
+            error = await self._async_check_car(email, password, entry.data[CONF_VIN])
+            if error is None:
                 return self.async_update_reload_and_abort(
                     entry,
                     data_updates={CONF_EMAIL: email, CONF_PASSWORD: password},
                 )
-            finally:
-                try:
-                    await api.close()
-                except Exception:
-                    pass
+            errors["base"] = error
 
         return self.async_show_form(
             step_id="reconfigure",
