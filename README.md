@@ -218,55 +218,13 @@ Open **Settings → Devices & Services → Polestar C3 → Configure**.
 
 ### Climate timers
 
-With the option on, each timer slot¹⁵ gets a **Climate timer** switch and a **Parking climate timer** calendar. There is also a **Next climate timer** sensor, and the three [climate timer actions](#services).
-
-- A switch turns its timer on or off without changing it, as in the app. Its attributes give the time, days, repeat and whether the car has the change yet (`sync_status`).
-- Each switch and calendar is named after its timer, as the app lists them (**Climate 07:00 Mon–Fri**, **Climate 16:00 Sun (once)**), and the name follows the timer when it changes. Entity IDs stay `climate_timer_1` and so on.
-- Empty slots (**Climate timer 3 (empty)**) are hidden, and show again when a timer is added to them, from the app or with `set_climate_timer`.
-- Timer temperature and seat and steering wheel heating appear only on cars whose record says they have timer settings¹⁶. Battery preconditioning is experimental, as the Polestar app never sets it.
-- A car with one timer¹⁷ also gets **Climate timer departure time**, **Climate timer repeat weekly** and a switch for each day. A timer that doesn't repeat runs the next time the clock shows its departure time. The day switches are unavailable unless it repeats weekly.
-- The timers are not read at all while the option is off. If you used a timer calendar before 0.6.11b6, the option was turned on for you.
-
-15. As many as the car allows, up to eight. A Polestar 2 allows eight; three if the car doesn't say; none on a car without timers.
-16. Not a Polestar 2: it always uses 22°C.
-17. A Polestar 4.
+The option adds a switch and a calendar for each of the car's parking climate timers, a **Next climate timer** sensor and three actions to add, change and delete timers. More: [Climate timers](docs/climate-timers.md).
 
 ### How updates work
 
 Battery, location, doors and locks, and the car's usage mode are streamed in real time, so polling mainly covers the rest. **In use** and **Connection** follow the usage mode stream, so they change within seconds of the car being unlocked or driven. A streamed value is only polled when its stream has stopped, or every 30 minutes as a safety net.
 
-Polestar ends each stream after about 2 minutes, and each resubscribe is a request, so streams resubscribe only as often as they need to:
-
-| When | Streams resubscribe |
-| --- | --- |
-| Something happens (a door, unlock, plug in, end of a trip, a command) | At once |
-| In use | At once, except odometer, climate and air purification, which only change at the start or end of a trip: they wait until the trip ends |
-| Charging | Battery and charging error at once; the rest as if parked |
-| Parked | After 5 minutes; odometer and location after 15 |
-| Always: doors and locks (the lookout) | After 30 seconds, so a door, unlock or the alarm shows within about 30 seconds and wakes the rest |
-
-The charging error stream is only open while the car is plugged in or just after a command, since a charging error can't happen otherwise.
-
-Data that changes slowly is read less often than the poll:
-
-| Data | How often |
-| --- | --- |
-| Weather and health | Every 15 minutes (5 while in use) |
-| Trip dashboard | Every 15 minutes (every poll while in use) |
-| Charge and climate timer settings | The Settings check interval while parked and unplugged; every 5 minutes while in use or plugged in |
-| Parked location | Every 15 minutes (every poll while in use, and 1 and 3 minutes after a trip ends) |
-| Charge now override | Every poll while plugged in, hourly otherwise |
-| Charge locations | Every 15 minutes¹⁸ |
-| Software updates, connectivity, outside air quality and pollen | Hourly |
-| Car record (capabilities) | Daily |
-
-18. Whether the car is at one is read only when it has saved locations.
-
-- **Refresh** reads all of it at once, re-checks features the car didn't support, and re-reads the car record.
-- What the car answers "not supported" to is remembered for that car across restarts, so startup doesn't ask again. It is re-checked daily.
-- A car that reports it is unreachable (power saving or no internet) for an hour is polled at three times the idle interval (at most every 30 minutes).
-- If Polestar answers "too many requests", polling pauses for 5 minutes, doubling each time it happens again, up to an hour.
-- Diagnostics show how long ago each value was polled and how often that happened.
+More: [How updates work](docs/how-updates-work.md), with when streams reconnect and how often slow-changing data is read.
 
 ## Services
 
@@ -274,7 +232,7 @@ The integration registers actions for the parts of the Polestar API that don't f
 
 | Action | What it does |
 | --- | --- |
-| `polestar.start_climate` | Start the climate now. Its temperature and seat and steering wheel heating apply only on cars that let you set them remotely¹⁹. |
+| `polestar.start_climate` | Start the climate now. Its temperature and seat and steering wheel heating apply only on cars that let you set them remotely¹⁶. |
 | `polestar.set_charge_timer` | Set the charging schedule: when charging starts and stops while plugged in. Only the fields you give change. |
 | `polestar.clear_charge_timer` | Remove the charging schedule, so the car charges as soon as it is plugged in. |
 | `polestar.create_charge_location` | Save the car's current position as a charge location with its own charging settings. |
@@ -283,10 +241,11 @@ The integration registers actions for the parts of the Polestar API that don't f
 | `polestar.schedule_ota` | Schedule the downloaded software update to install later. The car must be parked and not in use when it starts. |
 | `polestar.cancel_ota` | Cancel a scheduled software update. |
 | `polestar.set_climate_timer` | Add a new timer: ready time (when you plan to leave; the car is ready by then), days, repeat weekly (off runs it once, on the next of the days) and on or off. It always adds, in the car's first empty slot, and says so when all slots are in use. Target the car or any of its entities. |
-| `polestar.change_climate_timer` | Change a timer in place. Give only what changes. On a car with one timer slot¹⁷ this is how its timer changes, as `set_climate_timer` only adds. Target its Climate timer switch or timer calendar. |
+| `polestar.change_climate_timer` | Change a timer in place. Give only what changes. On a car with one timer slot¹⁵ this is how its timer changes, as `set_climate_timer` only adds. Target its Climate timer switch or timer calendar. |
 | `polestar.delete_climate_timer` | Delete a timer. Target its Climate timer switch or timer calendar, or give a `timer_id`. |
 
-19. Not a Polestar 2: it ignores them and always uses 22°C.
+15. A Polestar 4.
+16. Not a Polestar 2: it ignores them and always uses 22°C.
 
 The three climate timer actions need the climate timers option turned on.
 
@@ -331,7 +290,7 @@ The **Charging type** sensor reads None, AC, DC or Wireless. **Charger power sta
 Yes. Other Polestar integrations, such as [pypolestar's `polestar_api`](https://github.com/pypolestar/polestar_api), use a different domain, so both can be set up at once. Each one signs in to Polestar ID on its own, so giving each its own account (a secondary account with access to the car) keeps them from getting in each other's way. There is no official Polestar integration in Home Assistant.
 
 **Something stopped working.**
-Download diagnostics from **Settings → Devices & Services → Polestar C3 → ⋮ → Download diagnostics**. It is redacted (no VIN, email, password, registration plate or GPS). It includes an **event history** of the last 24 hours (streams connecting and closing, usage mode changes, poll interval changes and more, up to 5,000 lines), each stream's status, what the car doesn't support, and a count of API calls per endpoint. Download it straight after something goes wrong, such as **In use** showing late: the event history shows what led up to it, with no need to turn on debug logging first. Attach it to an issue.
+Download diagnostics from **Settings → Devices & Services → Polestar C3 → ⋮ → Download diagnostics**, straight after the problem if you can, and attach it to an issue. More: [Diagnostics](docs/diagnostics.md), with what it contains and what it leaves out.
 
 ## For developers
 
