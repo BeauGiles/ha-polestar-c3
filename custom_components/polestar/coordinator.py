@@ -2128,6 +2128,23 @@ class PolestarCoordinator(DataUpdateCoordinator[PolestarVehicleData]):
         """Disable the global charge timer."""
         return await self.async_set_charge_timer(activated=False)
 
+    def _require_saved_charge_locations(self, location_id: str | None = None) -> None:
+        """Refuse the charge location actions until the car has a saved location, and an id it doesn't have.
+
+        The car record has no flag for charge locations (a Polestar 2's says 20 may be saved, but the app offers
+        none), so a car that has given at least one saved location is the only sign it really supports them.
+        Save the first one in the app.
+        """
+        saved = list(getattr(self.data, "charge_locations", None) or ()) if self.data is not None else []
+        if not saved:
+            raise HomeAssistantError(
+                "This car has no saved charge locations. Save one in the Polestar app first; until then the car "
+                "may not support them."
+            )
+        if location_id is not None and not any(loc.location_id == location_id for loc in saved):
+            names = ", ".join(f"{loc.location_alias or '?'} ({loc.location_id})" for loc in saved)
+            raise HomeAssistantError(f"This car has no saved charge location with id {location_id}. Saved: {names}.")
+
     async def async_create_charge_location(
         self,
         *,
@@ -2137,6 +2154,7 @@ class PolestarCoordinator(DataUpdateCoordinator[PolestarVehicleData]):
         optimised_charging: bool = False,
     ) -> ChargeLocation | None:
         """Create a saved charge location at the car's current location."""
+        self._require_saved_charge_locations()
         location = await self.vehicle.create_charge_location(
             alias=alias,
             amp_limit=amp_limit,
@@ -2156,6 +2174,7 @@ class PolestarCoordinator(DataUpdateCoordinator[PolestarVehicleData]):
         optimised_charging: bool | None = None,
     ) -> None:
         """Update one or more charge location properties."""
+        self._require_saved_charge_locations(location_id)
         if alias is not None:
             await self.vehicle.update_charge_location_alias(location_id, alias)
         if amp_limit is not None:
@@ -2168,6 +2187,7 @@ class PolestarCoordinator(DataUpdateCoordinator[PolestarVehicleData]):
 
     async def async_delete_charge_location(self, location_id: str) -> None:
         """Delete a saved charge location."""
+        self._require_saved_charge_locations(location_id)
         await self.vehicle.delete_charge_location(location_id)
         self._schedule_background_refresh("charge_locations", "current_charge_location")
 
