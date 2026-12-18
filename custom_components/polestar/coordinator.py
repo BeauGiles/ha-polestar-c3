@@ -1518,6 +1518,7 @@ class PolestarCoordinator(DataUpdateCoordinator[PolestarVehicleData]):
                         attr_counts["pushed_updates"] += 1
                     consecutive_failures = 0
                     self._stream_last_data[attr] = time.monotonic()
+                    self.__dict__.setdefault("stream_last_data_at", {})[attr] = time.time()
                     current = self.data or PolestarVehicleData()
                     merged_value = self._merge_partial_update(attr, getattr(current, attr), value)
                     self._streamed_attrs.add(attr)

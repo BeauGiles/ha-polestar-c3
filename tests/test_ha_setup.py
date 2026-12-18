@@ -127,7 +127,12 @@ def _load_component(monkeypatch):
     )
     _stub_module(monkeypatch, f"{package_name}.coordinator", PolestarCoordinator=FakeCoordinator)
     _stub_module(monkeypatch, f"{package_name}.demo", DemoVehicle=object)
-    _stub_module(monkeypatch, f"{package_name}.utils", local_utc_offset_minutes=lambda: 660)
+    _stub_module(
+        monkeypatch,
+        f"{package_name}.utils",
+        local_utc_offset_minutes=lambda: 660,
+        entry_title=lambda model, year, vin: f"{model or 'Polestar'} {year}" if year else f"{model or 'Polestar'} {vin}",
+    )
     _stub_module(
         monkeypatch,
         f"{package_name}.services",
@@ -200,3 +205,39 @@ async def test_non_api_errors_close_client_and_propagate(monkeypatch, error):
         await component.async_setup_entry(FakeHass(), FakeEntry())
 
     assert api_class.instances[0].closed is True
+
+
+class _TitleEntry:
+    def __init__(self, title):
+        self.title = title
+
+
+class _TitleHass:
+    def __init__(self):
+        self.updates = []
+        self.config_entries = SimpleNamespace(
+            async_update_entry=lambda entry, **kw: (self.updates.append(kw), setattr(entry, "title", kw["title"]))
+        )
+
+
+@pytest.mark.parametrize(
+    ("title", "expected"),
+    [
+        ("Polestar (YSMTEST0000000001)", "Polestar 2 2026"),  # manual VIN setup before 0.7.2b4
+        ("Polestar YSMTEST0000000001", "Polestar 2 2026"),
+        ("Mjolnir", "Mjolnir"),  # a title the user chose is kept
+    ],
+)
+def test_vin_titles_become_model_year(monkeypatch, title, expected):
+    component = _load_component(monkeypatch)
+    hass, entry = _TitleHass(), _TitleEntry(title)
+    vehicle = SimpleNamespace(vin="YSMTEST0000000001", model_name="Polestar 2", model_year=2026)
+    component._update_default_title(hass, entry, vehicle)
+    assert entry.title == expected
+
+
+def test_vin_title_kept_while_the_year_is_unknown(monkeypatch):
+    component = _load_component(monkeypatch)
+    hass, entry = _TitleHass(), _TitleEntry("Polestar (YSMTEST0000000001)")
+    component._update_default_title(hass, entry, SimpleNamespace(vin="YSMTEST0000000001", model_name="Polestar 2", model_year=None))
+    assert hass.updates == []

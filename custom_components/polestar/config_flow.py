@@ -277,7 +277,7 @@ class PolestarConfigFlow(ConfigFlow, domain=DOMAIN):
                 error = await self._async_check_car(self._email, self._password, vin)
                 if error is None:
                     return self.async_create_entry(
-                        title=f"Polestar ({vin})",
+                        title=entry_title(None, None, vin),  # becomes "Model Year" on first load
                         data={
                             CONF_EMAIL: self._email,
                             CONF_PASSWORD: self._password,

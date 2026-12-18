@@ -130,3 +130,32 @@ def test_the_diagnostics_report_whether_the_fast_poll_is_on():
     root = pathlib.Path(__file__).parents[1] / "custom_components/polestar"
     assert '"poll_active": coordinator.fast_poll_active()' in (root / "diagnostics.py").read_text()
     assert "def fast_poll_active(self) -> bool:" in (root / "coordinator.py").read_text()
+
+
+def test_sections_without_data_lists_empty_fields(monkeypatch):
+    from dataclasses import dataclass
+
+    diagnostics = _load_diagnostics(monkeypatch)
+
+    @dataclass
+    class Data:
+        battery: object = 1
+        weather: object = None
+        charge_locations: object = ()
+        health: object = None
+
+    assert diagnostics._sections_without_data(Data(charge_locations=[])) == ["charge_locations", "health", "weather"]
+    assert diagnostics._sections_without_data(None) == []
+
+
+def test_discovery_reports_the_server_in_use(monkeypatch):
+    from types import SimpleNamespace
+
+    diagnostics = _load_diagnostics(monkeypatch)
+    endpoint = SimpleNamespace(host="cepmobtoken.kr.prod.c3.volvocars.com", port=443, keep_alive_time=45,
+                               rest_url="https://cepmobtoken.kr.prod.c3.volvocars.com")
+    assert diagnostics._discovery_diagnostics(SimpleNamespace(c3_endpoint=endpoint)) == {
+        "grpc_host": "cepmobtoken.kr.prod.c3.volvocars.com", "grpc_port": 443, "keep_alive_time": 45,
+        "rest_url": "https://cepmobtoken.kr.prod.c3.volvocars.com",
+    }
+    assert diagnostics._discovery_diagnostics(None) is None  # demo mode

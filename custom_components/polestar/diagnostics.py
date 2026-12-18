@@ -87,12 +87,38 @@ def _stream_diagnostics(coordinator: PolestarCoordinator) -> dict[str, Any]:
             "subscriptions": (getattr(coordinator, "stream_subscriptions", None) or {}).get(attr, 0),
             **((getattr(coordinator, "stream_counts", None) or {}).get(attr) or {"readings": 0, "pushed_updates": 0}),
         }
+        # Same meaning as Volvo C3's: the stream has pushed a change (not just the current state on connecting), and
+        # it is a real stream rather than a one-off reply (it has pushed, or the server kept reconnecting it).
+        info["pushes_updates"] = info["pushed_updates"] > 0
+        info["proven"] = info["pushes_updates"] or info["subscriptions"] >= 2
+        last_at = (getattr(coordinator, "stream_last_data_at", None) or {}).get(attr)
+        info["last_line_at"] = datetime.fromtimestamp(last_at, UTC).isoformat() if last_at else None
         if task is not None and task.done() and not task.cancelled():
             err = task.exception()
             if err is not None:
                 info["failed_with"] = type(err).__name__
         streams[attr] = info
     return streams
+
+
+def _sections_without_data(data: Any) -> list[str]:
+    if data is None:
+        return []
+    fields = getattr(data, "__dataclass_fields__", None) or vars(data)
+    return sorted(name for name in fields if getattr(data, name, None) in (None, [], {}, ""))
+
+
+def _discovery_diagnostics(api: Any) -> dict[str, Any] | None:
+    """The regional C3 server the integration is using, as discovery found it."""
+    endpoint = getattr(api, "c3_endpoint", None) if api is not None else None
+    if endpoint is None:
+        return None
+    return {
+        "grpc_host": endpoint.host,
+        "grpc_port": endpoint.port,
+        "keep_alive_time": endpoint.keep_alive_time,
+        "rest_url": endpoint.rest_url,
+    }
 
 
 def _rate_limit_diagnostics(limit: Any) -> dict[str, Any] | None:
@@ -205,6 +231,10 @@ def _coordinator_diagnostics(coordinator: PolestarCoordinator) -> dict[str, Any]
         "unsupported_streams": sorted(coordinator._unsupported_streams),
         "unsupported_commands": sorted(coordinator._unsupported_commands),
         "streams": _stream_diagnostics(coordinator),
+        # Data sections the car has given nothing for yet (None or empty), like Volvo C3's sections_without_data.
+        "sections_without_data": _sections_without_data(coordinator.data),
+        "live_updates": getattr(coordinator, "_live_updates", True),
+        "climate_timers": getattr(coordinator, "climate_timers", None),
         # What happened over the last 24 hours (at most 5,000 lines, oldest first): stream connections, usage mode,
         # the availability loop and poll interval changes. Empty after a restart or reload.
         "event_history": history.lines() if (history := getattr(coordinator, "events", None)) is not None else [],
@@ -241,5 +271,6 @@ async def async_get_config_entry_diagnostics(
         "entry_options": async_redact_data(dict(entry.options), TO_REDACT),
         "demo_mode": data["api"] is None,
         "api_calls": _api_call_diagnostics(),
+        "c3_discovery": _discovery_diagnostics(data["api"]),
         "vehicles": vehicles,
     }, secrets)

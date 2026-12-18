@@ -14,6 +14,7 @@ if str(_VENDOR_DIR) not in sys.path:
     sys.path.insert(0, str(_VENDOR_DIR))
 
 import logging  # noqa: E402
+from typing import Any  # noqa: E402
 
 from homeassistant.components.http import StaticPathConfig  # noqa: E402
 from homeassistant.config_entries import ConfigEntry  # noqa: E402
@@ -32,7 +33,7 @@ from polestar_api.exceptions import ApiError, AuthError  # noqa: E402
 from polestar_api.services.chronos import set_utc_offset_provider  # noqa: E402
 from .services import async_register_services  # noqa: E402
 from .token_store import HassTokenStore  # noqa: E402
-from .utils import local_utc_offset_minutes  # noqa: E402
+from .utils import entry_title, local_utc_offset_minutes  # noqa: E402
 
 _LOGGER = logging.getLogger(__name__)
 STATIC_DIR = Path(__file__).parent / "static"
@@ -44,6 +45,21 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
     """Register Polestar services once, independently of any config entry."""
     async_register_services(hass)
     return True
+
+
+def _update_default_title(hass: HomeAssistant, entry: ConfigEntry, vehicle: Any) -> None:
+    """Give an entry still titled by VIN (set up by entering the VIN) the "Model Year" title, like the car picker.
+
+    Only the automatic VIN titles are replaced: a title the user chose is kept.
+    """
+    vin = vehicle.vin
+    if getattr(entry, "title", None) not in {f"Polestar ({vin})", f"Polestar {vin}", entry_title(None, None, vin)}:
+        return
+    if not getattr(vehicle, "model_year", None):
+        return
+    title = entry_title(getattr(vehicle, "model_name", None), vehicle.model_year, vin)
+    if title != entry.title:
+        hass.config_entries.async_update_entry(entry, title=title)
 
 
 async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
@@ -99,6 +115,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     coordinator = PolestarCoordinator(hass, vehicle, entry)
     await coordinator.async_config_entry_first_refresh()
     await coordinator.async_start_streams()
+    _update_default_title(hass, entry, vehicle)
     coordinators: dict[str, PolestarCoordinator] = {vehicle.vin: coordinator}
 
     hass.data.setdefault(DOMAIN, {})
