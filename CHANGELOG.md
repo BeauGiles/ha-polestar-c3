@@ -6,6 +6,10 @@ Dates are 2026.
 
 ## Unreleased
 
+## 0.7.2b7 (18 December)
+
+Updating needs nothing: no entity IDs change.
+
 ### Changed
 
 - What the car answered "not supported" to is kept across restarts, per car, so startup no longer asks for it again. The daily re-check and the **Refresh** button still ask, so a feature added later is picked up.
