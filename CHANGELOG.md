@@ -6,6 +6,10 @@ Dates are 2026.
 
 ## Unreleased
 
+## 0.7.2b6 (18 December)
+
+Updating needs nothing: no entity IDs change.
+
 ### Changed
 
 - Diagnostics show `stream_pacing` (why streams resubscribe when they do, what woke them, and the last wake) and `slow_reads_in_use_mode`, as Volvo C3 does.
