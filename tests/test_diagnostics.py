@@ -150,6 +150,17 @@ def test_sections_without_data_lists_empty_fields(monkeypatch):
     assert diagnostics._sections_without_data(Data(charge_locations=[]), {"health"}) == ["charge_locations", "weather"]
 
 
+def test_hidden_sections_come_from_the_first_poll(monkeypatch):
+    from types import SimpleNamespace
+
+    diagnostics = _load_diagnostics(monkeypatch)
+    coordinator = SimpleNamespace(_no_data_fetches={"charge_locations", "current_charge_location"})
+    hidden = diagnostics._hidden_sections(coordinator)
+    assert hidden == {"charge_locations", "current_charge_location"}
+    assert diagnostics._sections_without_data(SimpleNamespace(charge_locations=[], weather=None), hidden) == ["weather"]
+    assert diagnostics._hidden_sections(SimpleNamespace()) == set()
+
+
 def test_discovery_reports_the_server_in_use(monkeypatch):
     from types import SimpleNamespace
 

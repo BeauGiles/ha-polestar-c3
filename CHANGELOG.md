@@ -6,6 +6,10 @@ Dates are 2026.
 
 ## Unreleased
 
+### Changed
+
+- Diagnostics list the `hidden_sections`: the ones the car had nothing for on the first poll, whose entities are hidden (for example charge locations on a car with none saved). They are no longer in `sections_without_data`.
+
 ## 0.7.3b1 (18 December)
 
 Updating needs nothing: no entity IDs change.
