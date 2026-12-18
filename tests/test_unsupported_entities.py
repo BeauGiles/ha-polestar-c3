@@ -1037,3 +1037,34 @@ def test_a_timer_the_car_cannot_hold_is_refused_before_sending(monkeypatch):
         _coordinator_for(module, supports_one_off_climate_timers=False).check_climate_timer_allowed(once)
     with pytest.raises(Exception, match="at least one day"):
         p2.check_climate_timer_allowed(ParkingClimateTimer(index=0, ready_at_hour=7))
+
+
+def test_event_history_records_usage_mode_changes_without_the_vin(monkeypatch):
+    from polestar_api.models.availability import Availability, AvailabilityStatus, UsageMode
+
+    coordinator_module, _ = _load(monkeypatch, FakeRegistry())
+    coordinator = _coordinator(coordinator_module, FakeVehicle({}))
+    coordinator.async_update_listeners = lambda: None
+    coordinator.data = None
+    parked = Availability(availability_status=AvailabilityStatus.AVAILABLE, usage_mode=UsageMode.ABANDONED)
+    driving = Availability(availability_status=AvailabilityStatus.AVAILABLE, usage_mode=UsageMode.DRIVING)
+    coordinator._async_apply_values({"availability": parked}, coordinator.next_fetch_generation())
+    coordinator._async_apply_values({"availability": driving}, coordinator.next_fetch_generation())
+    coordinator._async_apply_values({"availability": driving}, coordinator.next_fetch_generation())  # no change
+
+    lines = [line.split(" ", 1)[1] for line in coordinator.events.lines()]
+    changes = [line for line in lines if line.startswith("usage mode changed")]
+    assert changes[-1] == "usage mode changed: usage mode ABANDONED, AVAILABLE -> usage mode DRIVING, AVAILABLE"
+    assert len(changes) == 2
+    assert not any(coordinator.vehicle.vin in line for line in lines)
+
+
+@pytest.mark.asyncio
+async def test_event_history_records_a_read_skipped_for_the_rate_limit(monkeypatch):
+    from types import SimpleNamespace
+
+    coordinator_module, _ = _load(monkeypatch, FakeRegistry())
+    coordinator = _coordinator(coordinator_module, FakeVehicle({}))
+    coordinator._rate_limit = lambda: SimpleNamespace(remaining=lambda: 120.0)
+    await coordinator.async_request_attrs_refresh("availability")
+    assert coordinator.events.lines()[-1].endswith("skipped reading availability: paused 120 s after too many requests")

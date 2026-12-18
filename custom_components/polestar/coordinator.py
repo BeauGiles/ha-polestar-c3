@@ -51,6 +51,7 @@ from polestar_api.models.air_quality import AirQualityReport
 from polestar_api.models.weather import WeatherReport
 
 from .command_guard import CommandGuard
+from .events import EventHistory
 from .const import (
     CONF_ACTIVE_INTERVAL,
     CONF_CLIMATE_TIMERS,
@@ -455,6 +456,8 @@ class PolestarCoordinator(DataUpdateCoordinator[PolestarVehicleData]):
         self._last_command_at = 0.0
         # The last tailgate command: whether it asked to open, and the boot's open status when it was sent.
         self._tailgate_request: tuple[bool, OpenStatus | None] | None = None
+        # The last 24 hours of stream, usage mode and poll events, for diagnostics (see events.py).
+        self.events = EventHistory()
         # How long each stream's last subscription stayed open (seconds), for diagnostics.
         self.stream_last_session: dict[str, float] = {}
         self._unsupported_streams: set[str] = set()
@@ -1117,7 +1120,7 @@ class PolestarCoordinator(DataUpdateCoordinator[PolestarVehicleData]):
         wanted = timedelta(seconds=seconds)
         if self.update_interval == wanted:
             return False
-        _LOGGER.debug("Polling every %s s (%s)", wanted.total_seconds(), "active" if active else "idle")
+        self._event("poll interval now %.0f s (%s)", wanted.total_seconds(), "active" if active else "idle")
         self.update_interval = wanted
         return True
 
@@ -1130,7 +1133,15 @@ class PolestarCoordinator(DataUpdateCoordinator[PolestarVehicleData]):
         actually changed: a stream replaying its snapshot on every resubscribe
         would otherwise rewrite every entity's state each time.
         """
+        watched = "availability" in values
+        current = getattr(self, "data", None)
+        before = self._describe_availability(current.availability) if watched and current else None
         if self._apply_values(values, generation):
+            if watched:
+                current = getattr(self, "data", None)
+                after = self._describe_availability(current.availability if current else None)
+                if after != before:
+                    self._event("usage mode changed: %s -> %s", before or "none", after)
             self.async_update_listeners()
             return True
         return False
@@ -1181,7 +1192,10 @@ class PolestarCoordinator(DataUpdateCoordinator[PolestarVehicleData]):
             return
 
         if self._rate_limit().remaining() > 0:
-            return  # paused after "too many requests"
+            # Paused after "too many requests".
+            self._event("skipped reading %s: paused %.0f s after too many requests", ", ".join(attrs),
+                        self._rate_limit().remaining())
+            return
         generation = self.next_fetch_generation()
         previous = self.data or PolestarVehicleData()
         # Each command schedules several follow-up refreshes; probing would
@@ -1253,13 +1267,15 @@ class PolestarCoordinator(DataUpdateCoordinator[PolestarVehicleData]):
             if now >= limits_due:
                 attrs += ["target_soc", "amp_limit"]
                 limits_due = now + limits_every
+            if "availability" in attrs:
+                self._event("availability loop: reading usage mode")
             if attrs:
                 try:
                     await self.async_request_attrs_refresh(*attrs)
                 except asyncio.CancelledError:
                     raise
                 except Exception as err:  # noqa: BLE001
-                    _LOGGER.debug("Background refresh failed for %s: %s", self.vehicle.vin, err)
+                    self._event("availability loop: read of %s failed: %s", ", ".join(attrs), type(err).__name__)
             now = time.monotonic()
             if self._availability_watch_wanted(now):
                 await asyncio.sleep(interval)
@@ -1277,11 +1293,30 @@ class PolestarCoordinator(DataUpdateCoordinator[PolestarVehicleData]):
             return True
         return car_awake(self.data.availability if self.data else None)
 
+    def _event(self, line: str, *args: Any) -> None:
+        """Add to the diagnostics event history, and to the debug log. No identifiers or positions in ``line``."""
+        text = line % args if args else line
+        history = self.__dict__.get("events")
+        if history is None:
+            history = self.events = EventHistory()
+        history.add(text)
+        _LOGGER.debug("%s: %s", getattr(getattr(self, "vehicle", None), "vin", "?"), text)
+
+    @staticmethod
+    def _describe_availability(availability: Any) -> str:
+        if availability is None:
+            return "none"
+        mode = getattr(getattr(availability, "usage_mode", None), "name", "?")
+        status = getattr(getattr(availability, "availability_status", None), "name", "?")
+        reason = getattr(getattr(availability, "unavailable_reason", None), "name", "?")
+        return f"usage mode {mode}, {status}" + ("" if status == "AVAILABLE" else f" ({reason})")
+
     def _note_activity(self, attr: str) -> None:
         """A stream changed in a way that suggests the car is being used: start watching usage mode."""
         if attr not in _WAKE_STREAMS:
             return
         self._awake_until = time.monotonic() + _AWAKE_AFTER_ACTIVITY_SECONDS
+        self._event("activity on %s stream: watching usage mode for %.0f s", attr, _AWAKE_AFTER_ACTIVITY_SECONDS)
         self._wake.set()
         self._wake_streams()
 
@@ -1467,6 +1502,7 @@ class PolestarCoordinator(DataUpdateCoordinator[PolestarVehicleData]):
             if attr == "charging_error":
                 await self._wait_until_errors_matter()
             subscribed_at = time.monotonic()
+            self._event("%s stream: subscribing", attr)
             try:
                 received = False
                 in_this_subscription = 0
@@ -1485,12 +1521,22 @@ class PolestarCoordinator(DataUpdateCoordinator[PolestarVehicleData]):
                     current = self.data or PolestarVehicleData()
                     merged_value = self._merge_partial_update(attr, getattr(current, attr), value)
                     self._streamed_attrs.add(attr)
-                    if self._async_apply_values({attr: merged_value}, self.next_fetch_generation()):
+                    changed = self._async_apply_values({attr: merged_value}, self.next_fetch_generation())
+                    if attr == "availability":
+                        self._event("%s stream: %s%s", attr, self._describe_availability(value),
+                                    "" if in_this_subscription == 1 else " (pushed)")
+                    elif changed or in_this_subscription >= 2:
+                        self._event("%s stream: %s", attr,
+                                    ("pushed a change" if changed else "pushed, no change")
+                                    if in_this_subscription >= 2 else "current state changed")
+                    if changed:
                         self._note_activity(attr)
                 self.__dict__.setdefault("stream_last_session", {})[attr] = time.monotonic() - subscribed_at
                 self.__dict__.setdefault("stream_subscriptions", {})[attr] = (
                     self.__dict__.get("stream_subscriptions", {}).get(attr, 0) + 1
                 )
+                self._event("%s stream: closed after %.0f s, %d message(s)", attr,
+                            time.monotonic() - subscribed_at, in_this_subscription)
                 if received:
                     # Server closed a subscription after delivering data (normal
                     # GOAWAY behaviour, about every 2 minutes) — resubscribe, but never sooner than the
@@ -1522,7 +1568,7 @@ class PolestarCoordinator(DataUpdateCoordinator[PolestarVehicleData]):
                 await asyncio.sleep(STREAM_RETRY_DELAY)
             except GRPCError as err:
                 if err.status == GrpcStatus.UNIMPLEMENTED:
-                    _LOGGER.debug("Live %s stream not supported for %s, stopping", attr, self.vehicle.vin)
+                    self._event("%s stream: not supported, stopping", attr)
                     self._unsupported_streams.add(attr)
                     return
                 consecutive_failures += 1
@@ -1539,6 +1585,8 @@ class PolestarCoordinator(DataUpdateCoordinator[PolestarVehicleData]):
 
     def _stream_retry_delay(self, attr: str, failures: int, err: Exception) -> float | None:
         """Return the backoff delay in seconds, or None to stop retrying."""
+        status = getattr(getattr(err, "status", None), "name", None)
+        self._event("%s stream: failed (%s), attempt %d", attr, status or type(err).__name__, failures)
         if failures >= STREAM_MAX_RETRIES:
             _LOGGER.warning(
                 "Live %s stream for %s failed %d times in a row, giving up — "
