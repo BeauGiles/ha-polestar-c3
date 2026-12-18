@@ -207,35 +207,88 @@ Enter your Polestar ID email and password. The integration finds the cars on you
 
 Open **Settings → Devices & Services → Polestar C3 → Configure**.
 
-- **Polling interval** (default 10 minutes): how often data that is not streamed is fetched, such as charging settings, odometer, charge locations and weather.
-- **Active polling interval:** a shorter interval used while the car is being driven or running climate, for a few minutes after a trip, and while charging if the live battery stream isn't working (when it is, the stream already pushes the charge level).
-- **Settings check interval** (minutes, default 30, between 5 and 60): how often the charge and timer settings are read while the car is parked and unplugged. Every 5 minutes while it is in use or plugged in. A change made in Home Assistant shows at once; one made in the Polestar app shows within this time.
-- **Live updates** (default on): keep connections open so changes arrive as they happen. Turn off to poll only, with no streams.
-- **Climate timers** (default off): the car's parking climate timers, as set in the Polestar app or the car. Adds a **Climate timer** switch and a **Parking climate timer** calendar per slot (as many as the car allows, up to eight; a Polestar 2 allows eight; three if the car doesn't say; none on a car without timers), a **Next climate timer** sensor and the `set_climate_timer`, `change_climate_timer` and `delete_climate_timer` actions. A switch turns its timer on or off without changing it, as in the app; its attributes give the time, days, repeat and whether the car has the change yet (`sync_status`). Each switch and calendar is named after its timer, as the app lists them (**Climate 07:00 Mon–Fri**, **Climate 16:00 Sun (once)**), and the name follows the timer when it changes; entity IDs stay `climate_timer_1` and so on. Empty slots (**Climate timer 3 (empty)**) are hidden, and show again when a timer is added to them, from the app or with `set_climate_timer`. The timers are not read at all while the option is off. Timer temperature and seat and steering wheel heating appear only on cars whose record says they have timer settings (a Polestar 2 doesn't: it always uses 22°C); battery preconditioning is experimental, as the Polestar app never sets it. If you used a timer calendar before 0.6.11b6, the option was turned on for you.
-  - A car with one timer (a Polestar 4) also gets **Climate timer departure time**, **Climate timer repeat weekly** and a switch for each day, to set the timer as in the app. A timer that doesn't repeat runs the next time the clock shows its departure time. The day switches are unavailable unless it repeats weekly.
-- **Registration plate** (optional): shown on the device.
+| Option | Default | What it does |
+| --- | --- | --- |
+| Polling interval | 10 minutes | How often data that isn't streamed is read, such as charging settings, odometer, charge locations and weather. |
+| Active polling interval | 2 minutes | Used instead while the car is driven or running the climate, for a few minutes after a trip, and while charging if the battery stream isn't working. |
+| Settings check interval | 30 minutes (5 to 60) | How often charge and timer settings are read while parked and unplugged (every 5 minutes while in use or plugged in). A change made in Home Assistant shows at once; one made in the Polestar app shows within this time. |
+| Live updates | On | Keep streams open so changes arrive as they happen. Off polls only. |
+| Climate timers | Off | The car's parking climate timers. See [Climate timers](#climate-timers). |
+| Registration plate | Empty | Shown on the device. |
 
-Battery, location, doors and locks, and the car's usage mode are streamed in real time, so polling mainly covers the rest. **In use** and **Connection** follow the usage mode stream, so they change within seconds of the car being unlocked or driven. A streamed value is only polled when its stream has stopped, or every 30 minutes as a safety net. The backend ends each stream after about 2 minutes; while the car is parked and idle the integration waits 5 minutes before resubscribing (15 for the odometer and location, which don't change while parked; at once when something happens), since each resubscribe is a request. Charging alone only keeps the battery and charging error streams resubscribing at once; the rest wait as if parked. The charging error stream is only open while the car is plugged in or just after a command, since a charging error can't happen otherwise. While the car is being driven, the odometer, climate and air purification streams wait until the trip ends (they only change at the start or end of a trip; the poll still reads them). The doors and locks stream is the lookout: it resubscribes after 30 seconds even while parked, so a door, unlock or the alarm shows within about 30 seconds and wakes the rest. Data that changes slowly is read less often than the poll: weather, health and the trip dashboard every 15 minutes (weather and health every 5 and the dashboard every poll while the car is in use), charge and climate timer settings every 30 minutes while parked and unplugged (the Settings check interval option; every 5 while in use or plugged in; a change made from Home Assistant shows at once), the parked location every 15 minutes (every poll while in use, and 1 and 3 minutes after a trip ends), the charge now override every poll while plugged in (hourly otherwise), charge locations every 15 minutes (and whether the car is at one only when it has saved locations), software updates, connectivity, and outside air quality and pollen hourly, and the car record (capabilities) daily. What the car answers "not supported" to is remembered for that car across restarts, so startup doesn't ask again; it is re-checked daily. The **Refresh** button reads all of it at once, re-checks features the car didn't support, and re-reads the car record.
+### Climate timers
 
-A car that reports it is unreachable (power saving or no internet) for an hour is polled at three times the idle interval (at most every 30 minutes). If Polestar answers "too many requests", polling pauses for 5 minutes, doubling each time it happens again, up to an hour. Diagnostics show how long ago each value was polled and how often that happened.
+With the option on, each timer slot¹⁵ gets a **Climate timer** switch and a **Parking climate timer** calendar. There is also a **Next climate timer** sensor, and the three [climate timer actions](#services).
+
+- A switch turns its timer on or off without changing it, as in the app. Its attributes give the time, days, repeat and whether the car has the change yet (`sync_status`).
+- Each switch and calendar is named after its timer, as the app lists them (**Climate 07:00 Mon–Fri**, **Climate 16:00 Sun (once)**), and the name follows the timer when it changes. Entity IDs stay `climate_timer_1` and so on.
+- Empty slots (**Climate timer 3 (empty)**) are hidden, and show again when a timer is added to them, from the app or with `set_climate_timer`.
+- Timer temperature and seat and steering wheel heating appear only on cars whose record says they have timer settings¹⁶. Battery preconditioning is experimental, as the Polestar app never sets it.
+- A car with one timer¹⁷ also gets **Climate timer departure time**, **Climate timer repeat weekly** and a switch for each day. A timer that doesn't repeat runs the next time the clock shows its departure time. The day switches are unavailable unless it repeats weekly.
+- The timers are not read at all while the option is off. If you used a timer calendar before 0.6.11b6, the option was turned on for you.
+
+15. As many as the car allows, up to eight. A Polestar 2 allows eight; three if the car doesn't say; none on a car without timers.
+16. Not a Polestar 2: it always uses 22°C.
+17. A Polestar 4.
+
+### How updates work
+
+Battery, location, doors and locks, and the car's usage mode are streamed in real time, so polling mainly covers the rest. **In use** and **Connection** follow the usage mode stream, so they change within seconds of the car being unlocked or driven. A streamed value is only polled when its stream has stopped, or every 30 minutes as a safety net.
+
+Polestar ends each stream after about 2 minutes, and each resubscribe is a request, so streams resubscribe only as often as they need to:
+
+| When | Streams resubscribe |
+| --- | --- |
+| Something happens (a door, unlock, plug in, end of a trip, a command) | At once |
+| In use | At once, except odometer, climate and air purification, which only change at the start or end of a trip: they wait until the trip ends |
+| Charging | Battery and charging error at once; the rest as if parked |
+| Parked | After 5 minutes; odometer and location after 15 |
+| Always: doors and locks (the lookout) | After 30 seconds, so a door, unlock or the alarm shows within about 30 seconds and wakes the rest |
+
+The charging error stream is only open while the car is plugged in or just after a command, since a charging error can't happen otherwise.
+
+Data that changes slowly is read less often than the poll:
+
+| Data | How often |
+| --- | --- |
+| Weather and health | Every 15 minutes (5 while in use) |
+| Trip dashboard | Every 15 minutes (every poll while in use) |
+| Charge and climate timer settings | The Settings check interval while parked and unplugged; every 5 minutes while in use or plugged in |
+| Parked location | Every 15 minutes (every poll while in use, and 1 and 3 minutes after a trip ends) |
+| Charge now override | Every poll while plugged in, hourly otherwise |
+| Charge locations | Every 15 minutes¹⁸ |
+| Software updates, connectivity, outside air quality and pollen | Hourly |
+| Car record (capabilities) | Daily |
+
+18. Whether the car is at one is read only when it has saved locations.
+
+- **Refresh** reads all of it at once, re-checks features the car didn't support, and re-reads the car record.
+- What the car answers "not supported" to is remembered for that car across restarts, so startup doesn't ask again. It is re-checked daily.
+- A car that reports it is unreachable (power saving or no internet) for an hour is polled at three times the idle interval (at most every 30 minutes).
+- If Polestar answers "too many requests", polling pauses for 5 minutes, doubling each time it happens again, up to an hour.
+- Diagnostics show how long ago each value was polled and how often that happened.
 
 ## Services
 
-The integration registers services for the parts of the Polestar API that do not fit a single entity:
+The integration registers actions for the parts of the Polestar API that don't fit a single entity. Fields are in **Developer tools → Actions**.
 
-- `polestar.start_climate`: start the climate now. Its temperature and seat and steering wheel heating apply only on cars that let you set them remotely; a Polestar 2 ignores them and always uses 22°C.
-- `polestar.set_charge_timer`: set the charging schedule: when charging starts and stops while plugged in. Only the fields you give change.
-- `polestar.clear_charge_timer`: remove the charging schedule, so the car charges as soon as it is plugged in.
-- `polestar.create_charge_location`: save the car's current position as a charge location with its own charging settings.
-- `polestar.update_charge_location`: change a saved charge location. Only the fields you give change.
-- `polestar.delete_charge_location`: delete a saved charge location.
-- `polestar.schedule_ota`: schedule the downloaded software update to install later. The car must be parked and not in use when it starts.
-- `polestar.cancel_ota`: cancel a scheduled software update.
-- `polestar.set_climate_timer`: add a new timer (target the car, or any of its entities such as a Climate timer switch): ready time (when you plan to leave; the car is ready by then), days, repeat weekly (off runs it once, on the next of the days) and on or off. It always adds, in the car's first empty slot (the car puts a new timer there whichever slot it's sent), and says so when all slots are in use.
-- `polestar.change_climate_timer`: change a timer in place (target its Climate timer switch or timer calendar). Give only what changes: ready time, days, repeat weekly, on or off. On a car with one timer slot (a Polestar 4), this is how its timer changes, as `set_climate_timer` only adds.
-- `polestar.delete_climate_timer`: target a Climate timer switch or timer calendar, or give a `timer_id`
+| Action | What it does |
+| --- | --- |
+| `polestar.start_climate` | Start the climate now. Its temperature and seat and steering wheel heating apply only on cars that let you set them remotely¹⁹. |
+| `polestar.set_charge_timer` | Set the charging schedule: when charging starts and stops while plugged in. Only the fields you give change. |
+| `polestar.clear_charge_timer` | Remove the charging schedule, so the car charges as soon as it is plugged in. |
+| `polestar.create_charge_location` | Save the car's current position as a charge location with its own charging settings. |
+| `polestar.update_charge_location` | Change a saved charge location. Only the fields you give change. |
+| `polestar.delete_charge_location` | Delete a saved charge location. |
+| `polestar.schedule_ota` | Schedule the downloaded software update to install later. The car must be parked and not in use when it starts. |
+| `polestar.cancel_ota` | Cancel a scheduled software update. |
+| `polestar.set_climate_timer` | Add a new timer: ready time (when you plan to leave; the car is ready by then), days, repeat weekly (off runs it once, on the next of the days) and on or off. It always adds, in the car's first empty slot, and says so when all slots are in use. Target the car or any of its entities. |
+| `polestar.change_climate_timer` | Change a timer in place. Give only what changes. On a car with one timer slot¹⁷ this is how its timer changes, as `set_climate_timer` only adds. Target its Climate timer switch or timer calendar. |
+| `polestar.delete_climate_timer` | Delete a timer. Target its Climate timer switch or timer calendar, or give a `timer_id`. |
 
-The three climate timer actions need the climate timers option turned on. Details and fields are in **Developer tools → Actions**.
+19. Not a Polestar 2: it ignores them and always uses 22°C.
+
+The three climate timer actions need the climate timers option turned on.
 
 Using Claude, Gemini or Home Assistant Assist with the timers and climate: see [Using with an AI assistant](docs/ai-assistant.md), with a prompt to paste and an example script.
 
