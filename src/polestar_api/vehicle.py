@@ -475,6 +475,11 @@ class Vehicle:
         """Vehicle online status and unavailable reason (power saving, OTA, in use, etc.), or ``None`` if unavailable."""
         return await self._availability.get_latest()
 
+    async def stream_availability(self) -> AsyncIterator[Availability]:
+        """Real-time usage mode and availability: shows the car going in use without polling."""
+        async for availability in self._availability.stream():
+            yield availability
+
     # -- Windows --
 
     async def open_windows(self) -> ClimatizationResponse:

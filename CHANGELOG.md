@@ -6,6 +6,10 @@ Dates are 2026.
 
 ## Unreleased
 
+### Changed
+
+- **Connection** and **In use** now follow the car's usage mode on a live stream instead of a poll, so "In use" shows about as soon as the car reports it. Before, it could show up to 10 minutes late: on 18 December the car went in use at 14:51:36 and Home Assistant showed it at 14:56:47. If the stream is down, usage mode is polled as before.
+
 ## 0.7.2b1 (9 December)
 
 Built from what the Volvo Cars app 7.7.0 (9 December) added. Updating needs nothing: no entity IDs change.
