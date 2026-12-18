@@ -110,13 +110,14 @@ _PROVEN_AFTER_S = 60
 _EMPTY_UNTIL_SOMETHING_HAPPENS = frozenset({"last_command", "charging_error", "software"})
 
 
-def _sections_without_data(data: Any) -> list[str]:
+def _sections_without_data(data: Any, unsupported: Any = ()) -> list[str]:
+    """Sections the car supports but has given nothing for yet. Unsupported ones are in unsupported_fetches."""
     if data is None:
         return []
     fields = getattr(data, "__dataclass_fields__", None) or vars(data)
     return sorted(
         name for name in fields
-        if name not in _EMPTY_UNTIL_SOMETHING_HAPPENS and getattr(data, name, None) in (None, [], {}, "")
+        if name not in _EMPTY_UNTIL_SOMETHING_HAPPENS and name not in unsupported and getattr(data, name, None) in (None, [], {}, "")
     )
 
 
@@ -246,8 +247,8 @@ def _coordinator_diagnostics(coordinator: PolestarCoordinator) -> dict[str, Any]
         # Why streams resubscribe when they do (as Volvo C3 reports it), and whether slow reads use their in-use rates.
         "stream_pacing": coordinator.stream_pacing() if hasattr(coordinator, "stream_pacing") else None,
         "slow_readers_in_use_mode": getattr(coordinator, "slow_readers_in_use_mode", None),
-        # Data sections the car has given nothing for yet (None or empty), like Volvo C3's sections_without_data.
-        "sections_without_data": _sections_without_data(coordinator.data),
+        # Data sections the car supports but has given nothing for yet (None or empty); unsupported ones are left out.
+        "sections_without_data": _sections_without_data(coordinator.data, coordinator._unsupported_fetches),
         "live_updates": getattr(coordinator, "_live_updates", True),
         "climate_timers": getattr(coordinator, "climate_timers", None),
         # What happened over the last 24 hours (at most 5,000 lines, oldest first): stream connections, usage mode,
