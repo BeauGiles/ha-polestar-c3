@@ -63,12 +63,13 @@ Both are Home Assistant integrations with the domain `polestar`, and both use th
 
 - Adaptive polling: a shorter interval while charging, driving or running the climate, and just after a trip.
 - Live streams that wait between reconnections while the car is parked, and slow-changing data read less often. This cuts requests by thousands a day.
+- The car's usage mode is streamed, not polled, so **In use** and **Connection** change within seconds of the car.
 - A pause with backoff when Polestar answers "too many requests".
 - Options for the active interval, the settings check interval, live updates on or off, climate timers on or off, and the registration plate.
 
 ### Other
 
-- **Diagnostics download**: the redacted car record, fields nobody has mapped yet as `unknown_<n>`, a few read-only calls the integration doesn't poll, stream health, and API calls per method.
+- **Diagnostics download**: the redacted car record, fields nobody has mapped yet as `unknown_<n>`, a few read-only calls the integration doesn't poll, stream health, what the car doesn't support, API calls per method, and an event history of the last 24 hours.
 - Command failures in plain English: car in use, offline since a given time, privacy mode on, another command in progress.
 - Docs for [Live Activities](live-activities.md) and [using it with an AI assistant](ai-assistant.md).
 
