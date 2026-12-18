@@ -6,83 +6,27 @@ Dates are 2026.
 
 ## Unreleased
 
-### Fixed
+## 0.7.2 (18 December)
 
-- `slow_readers_in_use_mode` in diagnostics is `true` or `false` from the first poll, instead of empty for the first 10 minutes after a restart.
-
-## 0.7.2b7 (18 December)
-
-Updating needs nothing: no entity IDs change.
-
-### Changed
-
-- What the car answered "not supported" to is kept across restarts, per car, so startup no longer asks for it again. The daily re-check and the **Refresh** button still ask, so a feature added later is picked up.
-- The diagnostics key `slow_reads_in_use_mode` (new in 0.7.2b6) is now `slow_readers_in_use_mode`.
-
-## 0.7.2b6 (18 December)
-
-Updating needs nothing: no entity IDs change.
-
-### Changed
-
-- Diagnostics show `stream_pacing` (why streams resubscribe when they do, what woke them, and the last wake) and `slow_reads_in_use_mode`, as Volvo C3 does.
-
-## 0.7.2b5 (18 December)
-
-Updating needs nothing: no entity IDs change.
-
-### Fixed
-
-- Diagnostics count a stream as `proven` once a subscription has stayed open for a minute, as Volvo C3 does, so working streams no longer show `false` until their second subscription.
-- `sections_without_data` in diagnostics leaves out **last command**, **charging error** and **software**, which stay empty until a command is sent, an error happens or an update is offered.
-
-## 0.7.2b4 (18 December)
-
-Updating needs nothing: no entity IDs change.
-
-### Added
-
-- Diagnostics now show, for each stream, whether it has pushed a change (`pushes_updates`), whether it is a real stream (`proven`) and when it last delivered (`last_line_at`); the data sections the car has given nothing for yet (`sections_without_data`); the **Live updates** and **Climate timers** options; and the regional server the integration is using (`c3_discovery`).
-
-### Changed
-
-- An entry set up by entering the VIN is now titled with the car's model and year (for example **Polestar 2 2026**), like one picked from the list, instead of `Polestar (<VIN>)`. Existing entries with that automatic title are renamed when the integration loads; a title you chose is kept.
-- The device's model now includes the year, for example **Polestar 2 (2026)**. No entity IDs or device names change.
-
-## 0.7.2b3 (18 December)
-
-Updating needs nothing: no entity IDs change.
-
-### Added
-
-- The diagnostics download now has an **event history**: the last 24 hours of what the integration did, at most 5,000 lines. It covers each stream connecting, closing and pushing, the car's usage mode as it changes, the every-minute usage mode check, reads skipped after "too many requests", and poll interval changes. A download right after something goes wrong (for example "In use" showing late) shows what led up to it, with no need to turn on debug logging first. It holds no VIN, position or other identifiers, and starts empty after a restart or reload. The same lines go to the debug log when debug logging is on.
-
-### Changed
-
-- Setup says why a car may not be listed (the account isn't its owner) and to check that the car has been shared with the account before entering its VIN. The picker's last choice is now **My car is not listed (enter its VIN)**.
-- A VIN typed in setup must now look like a VIN. Setup and **Reconfigure** also try to read the car, and stop if Polestar says the account may not access it. A car that is offline is still accepted.
-
-## 0.7.2b2 (18 December)
-
-Updating needs nothing: no entity IDs change.
-
-### Changed
-
-- **Connection** and **In use** now follow the car's usage mode on a live stream instead of a poll, so "In use" shows about as soon as the car reports it. Before, it could show up to 10 minutes late: on 18 December the car went in use at 14:51:36 and Home Assistant showed it at 14:56:47. If the stream is down, usage mode is polled as before.
-
-## 0.7.2b1 (9 December)
-
-Built from what the Volvo Cars app 7.7.0 (9 December) added. Updating needs nothing: no entity IDs change.
+Everything since 0.7.1, gathered from the 0.7.2 betas. Updating needs nothing: no entity IDs change.
 
 ### Added
 
 - **Software installed** diagnostic sensor: when the car's current software was installed. It was already the `installed_at` attribute of **Software update**; it is now a sensor of its own. Unknown on a car that hasn't had an over-the-air update yet.
 - **Vehicle info** now shows the car's charging inlet (`c3_charging_electric_inlet_type`, for example `ccs_type_2` on an Australian Polestar 2) and whether it charges on AC and on DC (`c3_charging_supports_ac_charging`, `c3_charging_supports_dc_charging`).
+- The diagnostics download now has an **event history**: the last 24 hours of what the integration did, at most 5,000 lines. It covers each stream connecting, closing and pushing, the car's usage mode as it changes, the every-minute usage mode check, reads skipped after "too many requests", and poll interval changes. A download right after something goes wrong (for example "In use" showing late) shows what led up to it, with no need to turn on debug logging first. It holds no VIN, position or other identifiers, and starts empty after a restart or reload. The same lines go to the debug log when debug logging is on.
+- Diagnostics also show, for each stream, whether it has pushed a change (`pushes_updates`), whether it is a real stream (`proven`, once a subscription has stayed open for a minute) and when it last delivered (`last_line_at`); why streams resubscribe when they do (`stream_pacing`); whether slow reads follow their in-use rates (`slow_readers_in_use_mode`); the data sections the car has given nothing for yet (`sections_without_data`, leaving out last command, charging error and software, which stay empty until something happens); the **Live updates** and **Climate timers** options; and the regional server the integration is using (`c3_discovery`).
 
 ### Changed
 
+- **Connection** and **In use** now follow the car's usage mode on a live stream instead of a poll, so they change within seconds of the car. Before, they could show up to 10 minutes late: on 18 December the car went in use at 14:51:36 and Home Assistant showed it at 14:56:47. After the change, unlocking to driving showed in 6 seconds. If the stream is down, usage mode is polled as before.
+- What the car answered "not supported" to is kept across restarts, per car, so startup no longer asks for it again. The daily re-check and the **Refresh** button still ask, so a feature added later is picked up.
 - **Vehicle info** is now on by default, since it holds much of what the car reports about itself. Where the integration had it turned off, updating turns it on; if you turned it off yourself, it stays off. Its attributes are still kept out of the history database.
 - **Average consumption (trip)**, **Average consumption (auto)** and **Average consumption since charge** show as unknown, with a `volvo_reports_wrong_value` attribute, while the car record flags that car's average electric consumption as wrong. The Volvo Cars app shows "Average electric consumption unavailable" in the same case.
+- An entry set up by entering the VIN is now titled with the car's model and year (for example **Polestar 2 2026**), like one picked from the list, instead of `Polestar (<VIN>)`. Existing entries with that automatic title are renamed when the integration loads; a title you chose is kept.
+- The device's model now includes the year, for example **Polestar 2 (2026)**. No entity IDs or device names change.
+- Setup says why a car may not be listed (the account isn't its owner) and to check that the car has been shared with the account before entering its VIN. The picker's last choice is now **My car is not listed (enter its VIN)**.
+- A VIN typed in setup must now look like a VIN. Setup and **Reconfigure** also try to read the car, and stop if Polestar says the account may not access it. A car that is offline is still accepted.
 
 ## 0.7.1 (6 December)
 
