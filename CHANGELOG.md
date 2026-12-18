@@ -6,6 +6,10 @@ Dates are 2026.
 
 ## Unreleased
 
+## 0.7.3b1 (18 December)
+
+Updating needs nothing: no entity IDs change.
+
 ### Changed
 
 - The **create, update and delete charge location** actions are refused until the car has a saved charge location: save the first one in the Polestar app. The car record doesn't say whether a car supports charge locations (a Polestar 2's allows 20 though the app offers none), so a saved one is the only sure sign. Update and delete also refuse an id the car doesn't have, and list the saved ones.
