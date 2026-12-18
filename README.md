@@ -193,7 +193,7 @@ Requires [HACS](https://hacs.xyz/). The first badge at the top adds this reposit
 Enter your Polestar ID email and password. The integration finds the cars on your account and lets you pick one. Each entry sets up one car, so to add a second car add the integration again and pick the other one.
 
 > [!TIP]
-> **Secondary or guest accounts** (no cars listed): choose **My vehicle is not listed** and enter the VIN. Using a secondary account that has been given access to your car, not your main account, is a good idea.
+> **Car not listed?** This is normal if the account isn't the car's owner (a secondary user or guest). Check that the owner has shared the car with this account, then enter the VIN (choose **My car is not listed** if other cars are shown). Entering a VIN doesn't give an account access to the car. Using a secondary account that has been given access to your car, not your main account, is a good idea.
 
 > [!NOTE]
 > **Demo mode:** tick **Demo mode** on the first step and enter any VIN to get a fake car with static data and no connection to Polestar.
