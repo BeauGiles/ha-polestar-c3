@@ -6,6 +6,10 @@ Dates are 2026.
 
 ## Unreleased
 
+### Added
+
+- **Charging** diagnostic binary sensor, on while the car is charging. Home Assistant uses it to show the car's battery icon as charging, for example at the top of the device page, which a switch can't do. The **Charging** switch stays as it is.
+
 ### Changed
 
 - Diagnostics list the `hidden_sections`: the ones the car had nothing for on the first poll, whose entities are hidden (for example charge locations on a car with none saved). They are no longer in `sections_without_data`.
