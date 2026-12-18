@@ -293,7 +293,7 @@ def test_odometer_climate_and_air_purification_wait_while_driving(setup):
 def test_a_trip_ending_wakes_the_held_streams(setup):
     module, coordinator, _ = setup
     woken = []
-    coordinator._wake_streams = lambda: woken.append(1)
+    coordinator._wake_streams = lambda reason="": woken.append(1)
     coordinator._start_post_trip_parked_reads = lambda: None
     coordinator._was_driving = True
     coordinator._adapt_poll_interval(module.PolestarVehicleData(availability=Availability(usage_mode=UsageMode.INACTIVE)))

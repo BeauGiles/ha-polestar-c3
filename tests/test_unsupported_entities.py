@@ -1068,3 +1068,20 @@ async def test_event_history_records_a_read_skipped_for_the_rate_limit(monkeypat
     coordinator._rate_limit = lambda: SimpleNamespace(remaining=lambda: 120.0)
     await coordinator.async_request_attrs_refresh("availability")
     assert coordinator.events.lines()[-1].endswith("skipped reading availability: paused 120 s after too many requests")
+
+
+
+def test_stream_pacing_counts_wakes_and_reconnects(monkeypatch):
+    import asyncio
+
+    module, _ = _load(monkeypatch, FakeRegistry())
+    coordinator = _coordinator(module, SimpleNamespace(vin="VIN"))
+    coordinator.data = None
+    coordinator._stream_wake = asyncio.Event()
+    coordinator._note_command()
+    asyncio.run(coordinator._resubscribe_pause(0, "battery"))
+    pacing = coordinator.stream_pacing()
+    assert pacing["wakes"] == {"command": 1}
+    assert pacing["last_wake"]["reason"] == "command"
+    assert pacing["reconnects"] == {"at once: command in the last 5 min": 1}
+    assert pacing["lively_now"] == "command in the last 5 min"

@@ -984,6 +984,7 @@ class PolestarCoordinator(DataUpdateCoordinator[PolestarVehicleData]):
             return tuple(_FETCH_ATTR_LOOKUP)
         now = time.monotonic()
         in_use = self._slow_reads_in_use(data)
+        self.slow_reads_in_use_mode = in_use
         battery = data.battery
         plugged_in = battery is not None and (
             getattr(battery, "is_charging", False)
@@ -1100,10 +1101,10 @@ class PolestarCoordinator(DataUpdateCoordinator[PolestarVehicleData]):
         if self._was_driving and not driving_now:
             self._post_trip_until = now + POST_TRIP_SECONDS
             self._start_post_trip_parked_reads()
-            self._wake_streams()  # resubscribe the streams held while driving
+            self._wake_streams("trip just ended")  # resubscribe the streams held while driving
         plugged_in = self._plugged_in_data(data)
         if plugged_in and not getattr(self, "_was_plugged_in", False):
-            self._wake_streams()  # start listening for charging errors
+            self._wake_streams("plugged in")  # start listening for charging errors
         self._was_plugged_in = plugged_in
         self._was_driving = driving_now
         # A working battery stream pushes the charge level, so charging alone doesn't need the faster poll.
@@ -1180,7 +1181,7 @@ class PolestarCoordinator(DataUpdateCoordinator[PolestarVehicleData]):
             self._reread_timers_after_timer_climate(previous, data)
         self.last_update_success = True
         if poll_is_active(data) or car_awake(data.availability):
-            self._wake_streams()  # resubscribe parked streams now: something is happening
+            self._wake_streams("car active")  # resubscribe parked streams now: something is happening
         if self._adapt_poll_interval(data) and hasattr(self, "_schedule_refresh"):
             self._schedule_refresh()  # start the new interval now, not after the next poll
         return True
@@ -1318,16 +1319,57 @@ class PolestarCoordinator(DataUpdateCoordinator[PolestarVehicleData]):
         self._awake_until = time.monotonic() + _AWAKE_AFTER_ACTIVITY_SECONDS
         self._event("activity on %s stream: watching usage mode for %.0f s", attr, _AWAKE_AFTER_ACTIVITY_SECONDS)
         self._wake.set()
-        self._wake_streams()
+        self._wake_streams(f"activity on {attr}")
 
     def _note_command(self) -> None:
         self._last_command_at = time.monotonic()
-        self._wake_streams()
+        self._wake_streams("command")
 
-    def _wake_streams(self) -> None:
+    def _wake_streams(self, reason: str = "other") -> None:
         wake = self.__dict__.get("_stream_wake")
         if wake is not None:
             wake.set()
+        wakes = self.__dict__.setdefault("_wakes", {})
+        wakes[reason] = wakes.get(reason, 0) + 1
+        self._last_wake = (reason, time.time())
+
+    def _note_reconnect(self, how: str) -> None:
+        counts = self.__dict__.setdefault("_reconnects", {})
+        counts[how] = counts.get(how, 0) + 1
+
+    def _lively_reason(self, attr: str = "") -> str | None:
+        """Why closed streams resubscribe at once now, or None while parked and quiet (see _streams_lively)."""
+        now = time.monotonic()
+        if now - getattr(self, "_last_command_at", 0.0) < STREAM_PARKED_RESUBSCRIBE_SECONDS:
+            return "command in the last 5 min"
+        if now < getattr(self, "_post_trip_until", 0.0):
+            return "trip ended in the last 5 min"
+        if now < getattr(self, "_awake_until", 0.0):
+            return "activity in the last 5 min"
+        data = self.data
+        if data is None:
+            return "no data yet"
+        if car_awake(data.availability):
+            return "car awake"
+        if poll_is_active(data, charging_counts=False):
+            return "climate or driving"
+        if (not attr or attr in _CHARGING_STREAMS) and poll_is_active(data):
+            return "charging"
+        return None
+
+    def stream_pacing(self) -> dict[str, Any]:
+        """For diagnostics, as Volvo C3 reports it: why streams resubscribe when they do. ``reconnects`` counts each
+        decision after the server closed a stream; ``wakes`` counts what cut a parked wait short."""
+        last = getattr(self, "_last_wake", None)
+        return {
+            "lively_now": self._lively_reason(),
+            "reconnects": dict(sorted(getattr(self, "_reconnects", {}).items())),
+            "wakes": dict(sorted(getattr(self, "_wakes", {}).items())),
+            "last_wake": (
+                {"reason": last[0], "at": datetime.fromtimestamp(last[1], tz=timezone.utc).isoformat()}
+                if last else None
+            ),
+        }
 
     def _streams_lively(self, attr: str = "") -> bool:
         """Resubscribe closed streams at once: climate or driving, the car in use or just active, a trip just
@@ -1415,21 +1457,28 @@ class PolestarCoordinator(DataUpdateCoordinator[PolestarVehicleData]):
         if wake is None:
             wake = self._stream_wake = asyncio.Event()
         if attr in _DRIVING_PAUSED_STREAMS and self._driving():
+            self._note_reconnect("held while driving")
             await self._wait_until_trip_ends()
             return
         wake.clear()
         if self._streams_lively(attr):
+            self._note_reconnect(f"at once: {self._lively_reason(attr) or 'active'}")
             if wait > 0:
                 await asyncio.sleep(wait)
             return
         if attr in _LOOKOUT_STREAMS:
+            self._note_reconnect("lookout wait")
             await asyncio.sleep(max(wait, STREAM_LOOKOUT_RESUBSCRIBE_SECONDS))
             return
+        quiet = attr in _QUIET_PARKED_STREAMS
+        parked = STREAM_QUIET_PARKED_RESUBSCRIBE_SECONDS if quiet else STREAM_PARKED_RESUBSCRIBE_SECONDS
         try:
-            parked = STREAM_QUIET_PARKED_RESUBSCRIBE_SECONDS if attr in _QUIET_PARKED_STREAMS else STREAM_PARKED_RESUBSCRIBE_SECONDS
             await asyncio.wait_for(wake.wait(), timeout=max(wait, parked))
         except TimeoutError:
-            pass
+            self._note_reconnect(f"parked wait ({parked / 60:.0f} min)")
+        else:
+            last = getattr(self, "_last_wake", None)
+            self._note_reconnect(f"parked wait cut short: {last[0] if last else '?'}")
 
     def _stream_running(self, attr: str) -> bool:
         task = self._stream_tasks.get(attr)

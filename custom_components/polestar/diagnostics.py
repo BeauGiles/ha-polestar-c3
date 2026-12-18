@@ -243,6 +243,9 @@ def _coordinator_diagnostics(coordinator: PolestarCoordinator) -> dict[str, Any]
         "unsupported_streams": sorted(coordinator._unsupported_streams),
         "unsupported_commands": sorted(coordinator._unsupported_commands),
         "streams": _stream_diagnostics(coordinator),
+        # Why streams resubscribe when they do (as Volvo C3 reports it), and whether slow reads use their in-use rates.
+        "stream_pacing": coordinator.stream_pacing() if hasattr(coordinator, "stream_pacing") else None,
+        "slow_reads_in_use_mode": getattr(coordinator, "slow_reads_in_use_mode", None),
         # Data sections the car has given nothing for yet (None or empty), like Volvo C3's sections_without_data.
         "sections_without_data": _sections_without_data(coordinator.data),
         "live_updates": getattr(coordinator, "_live_updates", True),
