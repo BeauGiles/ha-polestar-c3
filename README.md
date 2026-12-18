@@ -20,7 +20,7 @@ For a dashboard, use [Volvo Car Card](https://github.com/BeauGiles/ha-volvo-card
 
 ## Supported cars
 
-Built and tested on a **Polestar 2**. The integration implements the C3 backend, so other models should work, but features differ between them and not every model has been tested. The integration asks the car which features it supports and hides the rest, so a missing entity usually means the car doesn't offer it.
+Built and tested on an **Australian Polestar 2 (2026)**. The integration uses the C3 platform, the same one the Polestar app uses, so other Polestar cars on that platform should work, but features differ between models and not every model has been tested. The integration asks the car which features it supports and hides the rest, so a missing entity usually means the car doesn't offer it. For example, the Polestar 2 reports no tyre pressures, no average speed and no cold battery status.
 
 Reports of what works and what doesn't on your model are welcome. Please [open an issue](https://github.com/BeauGiles/ha-polestar-c3/issues).
 
@@ -135,7 +135,7 @@ Reports of what works and what doesn't on your model are welcome. Please [open a
 14. Polls faster while driving or running the climate, and while charging if the battery isn't streaming.
 
 > [!CAUTION]
-> These commands act on a real car. You are responsible for how you use them and for any automations you build on them.
+> Commands act on a real car. You are responsible for how you use them and for any automations you build on them.
 
 ## Entities
 
@@ -188,20 +188,29 @@ Requires [HACS](https://hacs.xyz/). The first badge at the top adds this reposit
 2. Restart Home Assistant.
 3. Go to **Settings → Devices & Services → Add Integration → Polestar C3**.
 
-### Sign in
-
-Enter your Polestar ID email and password. The integration finds the cars on your account and lets you pick one. Each entry sets up one car, so to add a second car add the integration again and pick the other one.
-
-> [!TIP]
-> **Car not listed?** This is normal if the account isn't the car's owner (a secondary user or guest). Check that the owner has shared the car with this account, then enter the VIN (choose **My car is not listed** if other cars are shown). Entering a VIN doesn't give an account access to the car: setup checks the VIN looks right and that the account can read the car before saving. An entry set up this way is titled with the model and year, for example **Polestar 2 2026**. Using a secondary account that has been given access to your car, not your main account, is a good idea.
-
-> [!NOTE]
-> **Demo mode:** tick **Demo mode** on the first step and enter any VIN to get a fake car with static data and no connection to Polestar.
-
 ### Updating
 
 > [!IMPORTANT]
 > After updating, **restart Home Assistant**. A reload is not enough. Read the [changelog](CHANGELOG.md) first, because some updates change sensor states or remove entities.
+
+## Sign in
+
+Before you start, make sure the car is on your Polestar ID in the Polestar app.
+
+> [!TIP]
+> **Use a second Polestar ID if you can.** Have the owner share the car with it, and use it only for Home Assistant. That keeps Home Assistant's sign-in apart from the one on your phone.
+
+1. Enter your Polestar ID email and password.
+2. If Polestar asks this account for one more step, such as a one-time code, follow it (see the [FAQ](#faq)).
+3. Choose the car. Each entry sets up one car; to add another, run setup again.
+
+You'll see the same steps if Home Assistant asks you to sign in again, or if you change the account: **Settings → Devices & Services → Polestar C3**, then **⋮ → Reconfigure** next to the car. Both keep your entities and their history, as long as the account has the same car.
+
+> [!TIP]
+> **Car not listed?** This is normal if the account isn't the car's owner (a secondary user or guest). Check that the owner has shared the car with this account, then enter the VIN (choose **My car is not listed** if other cars are shown). Entering a VIN doesn't give an account access to the car: setup checks the VIN looks right and that the account can read the car before saving. An entry set up this way is titled with the model and year, for example **Polestar 2 2026**.
+
+> [!NOTE]
+> **Demo mode:** tick **Demo mode** on the first step and enter any VIN to get a fake car with static data and no connection to Polestar.
 
 ## Options
 
@@ -209,12 +218,14 @@ Open **Settings → Devices & Services → Polestar C3 → Configure**.
 
 | Option | Default | What it does |
 | --- | --- | --- |
-| Polling interval | 10 minutes | How often data that isn't streamed is read, such as charging settings, odometer, charge locations and weather. |
-| Active polling interval | 2 minutes | Used instead while the car is driven or running the climate, for a few minutes after a trip, and while charging if the battery stream isn't working. |
+| Idle poll interval | 600 seconds (60 to 86400) | How often data that isn't streamed is read while the car isn't active, such as charging settings, odometer, charge locations and weather. |
+| Active poll interval | 120 seconds (30 to 3600) | Used instead while the car is active (see below). |
 | Settings check interval | 30 minutes (5 to 60) | How often charge and timer settings are read while parked and unplugged (every 5 minutes while in use or plugged in). A change made in Home Assistant shows at once; one made in the Polestar app shows within this time. |
 | Live updates | On | Keep streams open so changes arrive as they happen. Off polls only. |
 | Climate timers | Off | The car's parking climate timers. See [Climate timers](#climate-timers). |
 | Registration plate | Empty | Shown on the device. |
+
+The car counts as active while charging (unless the battery stream already pushes the charge level), with the climate on, while in use (driving, or the car reports it is in use), and for 5 minutes after a trip.
 
 ### Climate timers
 
@@ -228,21 +239,21 @@ More: [How updates work](docs/how-updates-work.md), with when streams reconnect 
 
 ## Services
 
-The integration registers actions for the parts of the Polestar API that don't fit a single entity. Fields are in **Developer tools → Actions**.
+The integration adds actions for what doesn't fit a single entity. Fields are in **Developer tools → Actions**.
 
-| Action | What it does |
-| --- | --- |
-| `polestar.start_climate` | Start the climate now. Its temperature and seat and steering wheel heating apply only on cars that let you set them remotely¹⁶. |
-| `polestar.set_charge_timer` | Set the charging schedule: when charging starts and stops while plugged in. Only the fields you give change. |
-| `polestar.clear_charge_timer` | Remove the charging schedule, so the car charges as soon as it is plugged in. |
-| `polestar.create_charge_location` | Save the car's current position as a charge location with its own charging settings. |
-| `polestar.update_charge_location` | Change a saved charge location. Only the fields you give change. |
-| `polestar.delete_charge_location` | Delete a saved charge location. |
-| `polestar.schedule_ota` | Schedule the downloaded software update to install later. The car must be parked and not in use when it starts. |
-| `polestar.cancel_ota` | Cancel a scheduled software update. |
-| `polestar.set_climate_timer` | Add a new timer: ready time (when you plan to leave; the car is ready by then), days, repeat weekly (off runs it once, on the next of the days) and on or off. It always adds, in the car's first empty slot, and says so when all slots are in use. Target the car or any of its entities. |
-| `polestar.change_climate_timer` | Change a timer in place. Give only what changes. On a car with one timer slot¹⁵ this is how its timer changes, as `set_climate_timer` only adds. Target its Climate timer switch or timer calendar. |
-| `polestar.delete_climate_timer` | Delete a timer. Target its Climate timer switch or timer calendar, or give a `timer_id`. |
+| Action | What it does | Target |
+| --- | --- | --- |
+| `polestar.start_climate` | Start the climate now. Its temperature and seat and steering wheel heating apply only on cars that let you set them remotely¹⁶. | The car or any of its entities |
+| `polestar.set_charge_timer` | Set the charging schedule: when charging starts and stops while plugged in. Only the fields you give change. | The car's VIN or any of its entities |
+| `polestar.clear_charge_timer` | Remove the charging schedule, so the car charges as soon as it is plugged in. | The car's VIN or any of its entities |
+| `polestar.create_charge_location` | Save the car's current position as a charge location with its own charging settings. | The car's VIN or any of its entities |
+| `polestar.update_charge_location` | Change a saved charge location. Only the fields you give change. | The car's VIN or any of its entities |
+| `polestar.delete_charge_location` | Delete a saved charge location. | The car's VIN or any of its entities |
+| `polestar.schedule_ota` | Schedule the downloaded software update to install later. The car must be parked and not in use when it starts. | The car's VIN or any of its entities |
+| `polestar.cancel_ota` | Cancel a scheduled software update. | The car's VIN or any of its entities |
+| `polestar.set_climate_timer` | Add a new timer: ready time (when you plan to leave; the car is ready by then), days, repeat weekly (off runs it once, on the next of the days) and on or off. It always adds, in the car's first empty slot, and says so when all slots are in use. | The car or any of its entities |
+| `polestar.change_climate_timer` | Change a timer in place. Give only what changes. On a car with one timer slot¹⁵ this is how its timer changes, as `set_climate_timer` only adds. | A **Climate timer** switch or timer calendar |
+| `polestar.delete_climate_timer` | Delete a timer. | A **Climate timer** switch or timer calendar, or a `timer_id` |
 
 15. A Polestar 4.
 16. Not a Polestar 2: it ignores them and always uses 22°C.
@@ -280,6 +291,9 @@ Polestar 3 and 4 use the same platform and should work; several of the fixes tak
 **An entity is missing, or says "Disabled by integration".**
 The integration hides entities for features the car says it doesn't have, or that it never sends data for (for example tyre pressures on a car without TPMS, or the climate settings on a car without rear seat settings). The Polestar 2 sends no average speed and no cold battery status. These are disabled, not deleted, and come back by themselves if the car starts sending the data.
 
+**A command failed.**
+Polestar refuses a command in some situations, for example when the car is offline, being driven, or already busy. The error in Home Assistant says which, where Polestar tells us. Try again in a few minutes.
+
 **Does this wake the car or drain the 12V battery?**
 No. Streaming and polling read what Polestar's cloud already has; the car sends updates when it chooses. Only commands (lock, climate, charging and so on) reach the car itself.
 
@@ -310,7 +324,7 @@ If this saved you some time and you'd like to support me, you can leave a tip at
 
 ## License
 
-MIT, see [LICENSE](./LICENSE).
+MIT: see [LICENSE](./LICENSE).
 
 ## Disclaimer
 
