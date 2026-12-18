@@ -6,9 +6,13 @@ Dates are 2026.
 
 ## Unreleased
 
+### Changed
+
+- **Climate** started from the Polestar app or by a timer shows sooner. While parked, the climate stream now reconnects after 1 minute instead of 5, and while charging it stays live. This is about 275 more requests a day.
+
 ### Fixed
 
-- While the car charges, only the battery and charging error streams stay live, as documented. Each battery update (about every 13 seconds) also woke the usage mode, climate, air purification, odometer and location streams, so they reconnected every 2 minutes instead of every 7 to 17. This saves about 100 requests per hour of charging. Plugging in, unlocking, driving, climate and commands still wake them.
+- While the car charges, only the battery, charging error and climate streams stay live. Each battery update (about every 13 seconds) also woke the usage mode, air purification, odometer and location streams, so they reconnected every 2 minutes instead of every 7 to 17. This saves about 80 requests per hour of charging. Plugging in, unlocking, driving, climate and commands still wake them.
 
 ## 0.7.3b2 (19 December)
 

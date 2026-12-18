@@ -44,6 +44,8 @@ STREAM_LOOKOUT_RESUBSCRIBE_SECONDS = 30
 # Plugging in doesn't show on the doors and locks stream (19 Dec 2026: a Polestar 2 charging for 3 minutes before
 # Home Assistant showed it), so the battery stream resubscribes this soon while parked. Activity still ends the wait.
 STREAM_BATTERY_PARKED_RESUBSCRIBE_SECONDS = 30
+# Climate started from the phone or by a timer shows on no other stream, so that one waits this long while parked.
+STREAM_CLIMATE_PARKED_RESUBSCRIBE_SECONDS = 60
 STREAM_MAX_RETRIES = 10
 
 SERVICE_START_CLIMATE = "start_climate"

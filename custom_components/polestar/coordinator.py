@@ -63,6 +63,7 @@ from .const import (
     DEFAULT_UPDATE_INTERVAL,
     POST_TRIP_SECONDS,
     STREAM_BATTERY_PARKED_RESUBSCRIBE_SECONDS,
+    STREAM_CLIMATE_PARKED_RESUBSCRIBE_SECONDS,
     STREAM_MAX_RETRIES,
     STREAM_MIN_RESUBSCRIBE_INTERVAL,
     STREAM_LOOKOUT_RESUBSCRIBE_SECONDS,
@@ -134,12 +135,14 @@ _DRIVING_PAUSED_STREAMS = frozenset({"odometer", "climate", "precleaning"})
 _DRIVING_RECHECK_SECONDS = 15.0  # a timer, not a request
 # While charging (and nothing else is happening) only these streams resubscribe at once: the others don't change
 # during a charge, and resubscribing all of them every 2 minutes was most of the requests on a charging night.
-_CHARGING_STREAMS = frozenset({"battery", "charging_error"})
+# Climate is here because it is often started from the phone while plugged in, which no other stream shows.
+_CHARGING_STREAMS = frozenset({"battery", "charging_error", "climate"})
 # Streams that wait STREAM_QUIET_PARKED_RESUBSCRIBE_SECONDS while parked, not STREAM_PARKED_RESUBSCRIBE_SECONDS.
 _QUIET_PARKED_STREAMS = frozenset({"odometer", "location"})
 # While parked, how long each stream waits before resubscribing; STREAM_PARKED_RESUBSCRIBE_SECONDS if not listed.
 _PARKED_WAITS = {
     "battery": STREAM_BATTERY_PARKED_RESUBSCRIBE_SECONDS,
+    "climate": STREAM_CLIMATE_PARKED_RESUBSCRIBE_SECONDS,
     **dict.fromkeys(_QUIET_PARKED_STREAMS, STREAM_QUIET_PARKED_RESUBSCRIBE_SECONDS),
 }
 _COMMAND_INVOCATION_SUCCESS = {
@@ -1406,8 +1409,8 @@ class PolestarCoordinator(DataUpdateCoordinator[PolestarVehicleData]):
 
     def _streams_lively(self, attr: str = "") -> bool:
         """Resubscribe closed streams at once: climate or driving, the car in use or just active, a trip just
-        ended, or a command in the last STREAM_PARKED_RESUBSCRIBE_SECONDS. Charging alone only for the battery and
-        charging error streams (_CHARGING_STREAMS)."""
+        ended, or a command in the last STREAM_PARKED_RESUBSCRIBE_SECONDS. Charging alone only for the battery,
+        charging error and climate streams (_CHARGING_STREAMS)."""
         now = time.monotonic()
         if now - getattr(self, "_last_command_at", 0.0) < STREAM_PARKED_RESUBSCRIBE_SECONDS:
             return True
@@ -1485,8 +1488,8 @@ class PolestarCoordinator(DataUpdateCoordinator[PolestarVehicleData]):
         """Wait before resubscribing a stream the server closed: ``wait`` while something is happening; while
         parked, the lookout (doors and locks) after STREAM_LOOKOUT_RESUBSCRIBE_SECONDS, the odometer and location up
         to STREAM_QUIET_PARKED_RESUBSCRIBE_SECONDS, the battery up to
-        STREAM_BATTERY_PARKED_RESUBSCRIBE_SECONDS and the rest up to STREAM_PARKED_RESUBSCRIBE_SECONDS (cut short as
-        soon as something happens). Charging counts as parked for all but _CHARGING_STREAMS."""
+        STREAM_BATTERY_PARKED_RESUBSCRIBE_SECONDS, climate up to STREAM_CLIMATE_PARKED_RESUBSCRIBE_SECONDS and the
+        rest up to STREAM_PARKED_RESUBSCRIBE_SECONDS (cut short as soon as something happens). Charging counts as parked for all but _CHARGING_STREAMS."""
         wake = self.__dict__.get("_stream_wake")
         if wake is None:
             wake = self._stream_wake = asyncio.Event()
