@@ -6,6 +6,10 @@ Dates are 2026.
 
 ## Unreleased
 
+### Fixed
+
+- `slow_readers_in_use_mode` in diagnostics is `true` or `false` from the first poll, instead of empty for the first 10 minutes after a restart.
+
 ## 0.7.2b7 (18 December)
 
 Updating needs nothing: no entity IDs change.
