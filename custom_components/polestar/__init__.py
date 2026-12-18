@@ -32,6 +32,7 @@ from polestar_api import PolestarApi, Vehicle  # noqa: E402
 from polestar_api.exceptions import ApiError, AuthError  # noqa: E402
 from polestar_api.services.chronos import set_utc_offset_provider  # noqa: E402
 from .services import async_register_services  # noqa: E402
+from .unsupported_store import UnsupportedStore
 from .token_store import HassTokenStore  # noqa: E402
 from .utils import entry_title, local_utc_offset_minutes  # noqa: E402
 
@@ -113,9 +114,17 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     await vehicle.async_load_car_information()
 
     coordinator = PolestarCoordinator(hass, vehicle, entry)
+    unsupported = UnsupportedStore(hass, entry.entry_id)
+    coordinator.restore_unsupported(await unsupported.load())
     await coordinator.async_config_entry_first_refresh()
     await coordinator.async_start_streams()
     _update_default_title(hass, entry, vehicle)
+    await unsupported.save_if_changed(coordinator.learned_unsupported())
+    entry.async_on_unload(
+        coordinator.async_add_listener(
+            lambda: hass.async_create_task(unsupported.save_if_changed(coordinator.learned_unsupported()))
+        )
+    )
     coordinators: dict[str, PolestarCoordinator] = {vehicle.vin: coordinator}
 
     hass.data.setdefault(DOMAIN, {})
@@ -222,3 +231,4 @@ async def async_remove_entry(hass: HomeAssistant, entry: ConfigEntry) -> None:
     """Clean up stored tokens when entry is removed."""
     token_store = HassTokenStore(hass, entry.entry_id)
     await token_store.remove()
+    await UnsupportedStore(hass, entry.entry_id).remove()

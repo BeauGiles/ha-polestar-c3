@@ -52,11 +52,34 @@ class FakeCoordinator:
     async def async_config_entry_first_refresh(self) -> None:
         return None
 
+    def restore_unsupported(self, saved) -> None:
+        return None
+
+    def learned_unsupported(self) -> dict:
+        return {"fetches": [], "streams": []}
+
+    def async_add_listener(self, listener):
+        return lambda: None
+
     async def async_start_streams(self) -> None:
         return None
 
     async def async_shutdown(self) -> None:
         return None
+
+
+class FakeUnsupportedStore:
+    def __init__(self, hass, entry_id):
+        pass
+
+    async def load(self):
+        return None
+
+    async def save_if_changed(self, learned):
+        pass
+
+    async def remove(self):
+        pass
 
 
 class FakeTokenStore:
@@ -140,6 +163,7 @@ def _load_component(monkeypatch):
         async_unregister_services=lambda hass: None,
     )
     _stub_module(monkeypatch, f"{package_name}.token_store", HassTokenStore=FakeTokenStore)
+    _stub_module(monkeypatch, f"{package_name}.unsupported_store", UnsupportedStore=FakeUnsupportedStore)
 
     spec = importlib.util.spec_from_file_location(
         package_name,

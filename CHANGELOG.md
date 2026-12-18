@@ -6,6 +6,11 @@ Dates are 2026.
 
 ## Unreleased
 
+### Changed
+
+- What the car answered "not supported" to is kept across restarts, per car, so startup no longer asks for it again. The daily re-check and the **Refresh** button still ask, so a feature added later is picked up.
+- The diagnostics key `slow_reads_in_use_mode` (new in 0.7.2b6) is now `slow_readers_in_use_mode`.
+
 ## 0.7.2b6 (18 December)
 
 Updating needs nothing: no entity IDs change.

@@ -1085,3 +1085,28 @@ def test_stream_pacing_counts_wakes_and_reconnects(monkeypatch):
     assert pacing["last_wake"]["reason"] == "command"
     assert pacing["reconnects"] == {"at once: command in the last 5 min": 1}
     assert pacing["lively_now"] == "command in the last 5 min"
+
+
+def test_unsupported_reads_are_restored_after_a_restart(monkeypatch):
+    import time
+
+    module, _ = _load(monkeypatch, FakeRegistry())
+    coordinator = _coordinator(module, SimpleNamespace(vin="VIN"))
+    coordinator._unsupported_streams = set()
+    coordinator._record_unsupported_fetches = frozenset({"rear_seat_heating"})
+    coordinator._unsupported_fetches = {"rear_seat_heating"}
+    coordinator.restore_unsupported({"fetches": ["dashboard"], "streams": [], "saved_at": time.time() - 3600})
+    assert coordinator._unsupported_fetches == {"rear_seat_heating", "dashboard"}
+    assert coordinator._claim_unsupported_probe() is False  # saved an hour ago: the daily re-probe isn't due
+    assert coordinator.learned_unsupported() == {"fetches": ["dashboard"], "streams": []}
+
+
+def test_old_saved_unsupported_reads_are_probed_again(monkeypatch):
+    import time
+
+    module, _ = _load(monkeypatch, FakeRegistry())
+    coordinator = _coordinator(module, SimpleNamespace(vin="VIN"))
+    coordinator._unsupported_streams = set()
+    coordinator._record_unsupported_fetches = frozenset()
+    coordinator.restore_unsupported({"fetches": ["dashboard"], "streams": [], "saved_at": time.time() - 2 * 86400})
+    assert coordinator._claim_unsupported_probe() is True
