@@ -205,6 +205,9 @@ def _coordinator_diagnostics(coordinator: PolestarCoordinator) -> dict[str, Any]
         "unsupported_streams": sorted(coordinator._unsupported_streams),
         "unsupported_commands": sorted(coordinator._unsupported_commands),
         "streams": _stream_diagnostics(coordinator),
+        # What happened over the last 24 hours (at most 5,000 lines, oldest first): stream connections, usage mode,
+        # the availability loop and poll interval changes. Empty after a restart or reload.
+        "event_history": history.lines() if (history := getattr(coordinator, "events", None)) is not None else [],
         "charging_error_listener": (
             coordinator.charging_error_listener() if hasattr(coordinator, "charging_error_listener") else None
         ),
