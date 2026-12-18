@@ -9,6 +9,7 @@ Dates are 2026.
 ### Changed
 
 - Diagnostics list the `hidden_sections`: the ones the car had nothing for on the first poll, whose entities are hidden (for example charge locations on a car with none saved). They are no longer in `sections_without_data`.
+- **Charger connection** and **Charging status** show sooner after plugging in a parked car. The battery stream now reconnects after 30 seconds instead of 5 minutes while parked, as plugging in doesn't show on the doors and locks stream. This is about 370 more requests a day.
 
 ## 0.7.3b1 (18 December)
 
