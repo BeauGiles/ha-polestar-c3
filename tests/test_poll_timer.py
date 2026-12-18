@@ -312,10 +312,10 @@ def test_charging_only_keeps_the_battery_and_error_streams_lively(monkeypatch):
 @pytest.mark.asyncio
 @pytest.mark.parametrize(
     ("attr", "seconds"),
-    [("odometer", "STREAM_QUIET_PARKED_RESUBSCRIBE_SECONDS"), ("location", "STREAM_QUIET_PARKED_RESUBSCRIBE_SECONDS"),
+    [("battery", "STREAM_BATTERY_PARKED_RESUBSCRIBE_SECONDS"), ("odometer", "STREAM_QUIET_PARKED_RESUBSCRIBE_SECONDS"), ("location", "STREAM_QUIET_PARKED_RESUBSCRIBE_SECONDS"),
      ("climate", "STREAM_PARKED_RESUBSCRIBE_SECONDS"), ("precleaning", "STREAM_PARKED_RESUBSCRIBE_SECONDS")],
 )
-async def test_quiet_streams_wait_longer_while_parked(monkeypatch, attr, seconds):
+async def test_each_stream_has_its_own_wait_while_parked(monkeypatch, attr, seconds):
     module, _ = _load(monkeypatch, FakeRegistry())
     coordinator = _push_coordinator(module)
     coordinator.data = module.PolestarVehicleData()
@@ -328,3 +328,24 @@ async def test_quiet_streams_wait_longer_while_parked(monkeypatch, attr, seconds
     monkeypatch.setattr(module.asyncio, "wait_for", fake_wait_for)
     await coordinator._resubscribe_pause(0.0, attr)
     assert waits == [getattr(module, seconds)]
+
+
+@pytest.mark.asyncio
+async def test_the_parked_battery_wait_is_counted_in_seconds_and_ends_on_activity(monkeypatch):
+    import asyncio
+
+    module, _ = _load(monkeypatch, FakeRegistry())
+    coordinator = _push_coordinator(module)
+    coordinator.data = module.PolestarVehicleData()
+    waiting = asyncio.create_task(coordinator._resubscribe_pause(0.0, "battery"))
+    await asyncio.sleep(0)
+    coordinator._wake_streams("command")
+    await asyncio.wait_for(waiting, 1)
+
+    async def timed_out(awaitable, timeout):
+        awaitable.close()
+        raise TimeoutError
+
+    monkeypatch.setattr(module.asyncio, "wait_for", timed_out)
+    await coordinator._resubscribe_pause(0.0, "battery")
+    assert coordinator._reconnects == {"parked wait cut short: command": 1, "parked wait (30 s)": 1}

@@ -41,6 +41,9 @@ STREAM_QUIET_PARKED_RESUBSCRIBE_SECONDS = 900
 # The doors and locks stream is the lookout: while parked it still resubscribes after this long, so a door, lock,
 # unlock or the alarm shows within about 30 s and wakes the other streams.
 STREAM_LOOKOUT_RESUBSCRIBE_SECONDS = 30
+# Plugging in doesn't show on the doors and locks stream (19 Dec 2026: a Polestar 2 charging for 3 minutes before
+# Home Assistant showed it), so the battery stream resubscribes this soon while parked. Activity still ends the wait.
+STREAM_BATTERY_PARKED_RESUBSCRIBE_SECONDS = 30
 STREAM_MAX_RETRIES = 10
 
 SERVICE_START_CLIMATE = "start_climate"

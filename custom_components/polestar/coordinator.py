@@ -62,6 +62,7 @@ from .const import (
     DEFAULT_ACTIVE_INTERVAL,
     DEFAULT_UPDATE_INTERVAL,
     POST_TRIP_SECONDS,
+    STREAM_BATTERY_PARKED_RESUBSCRIBE_SECONDS,
     STREAM_MAX_RETRIES,
     STREAM_MIN_RESUBSCRIBE_INTERVAL,
     STREAM_LOOKOUT_RESUBSCRIBE_SECONDS,
@@ -136,6 +137,11 @@ _DRIVING_RECHECK_SECONDS = 15.0  # a timer, not a request
 _CHARGING_STREAMS = frozenset({"battery", "charging_error"})
 # Streams that wait STREAM_QUIET_PARKED_RESUBSCRIBE_SECONDS while parked, not STREAM_PARKED_RESUBSCRIBE_SECONDS.
 _QUIET_PARKED_STREAMS = frozenset({"odometer", "location"})
+# While parked, how long each stream waits before resubscribing; STREAM_PARKED_RESUBSCRIBE_SECONDS if not listed.
+_PARKED_WAITS = {
+    "battery": STREAM_BATTERY_PARKED_RESUBSCRIBE_SECONDS,
+    **dict.fromkeys(_QUIET_PARKED_STREAMS, STREAM_QUIET_PARKED_RESUBSCRIBE_SECONDS),
+}
 _COMMAND_INVOCATION_SUCCESS = {
     InvocationStatus.SENT,
     InvocationStatus.DELIVERED,
@@ -1476,7 +1482,8 @@ class PolestarCoordinator(DataUpdateCoordinator[PolestarVehicleData]):
     async def _resubscribe_pause(self, wait: float, attr: str = "") -> None:
         """Wait before resubscribing a stream the server closed: ``wait`` while something is happening; while
         parked, the lookout (doors and locks) after STREAM_LOOKOUT_RESUBSCRIBE_SECONDS, the odometer and location up
-        to STREAM_QUIET_PARKED_RESUBSCRIBE_SECONDS and the rest up to STREAM_PARKED_RESUBSCRIBE_SECONDS (cut short as
+        to STREAM_QUIET_PARKED_RESUBSCRIBE_SECONDS, the battery up to
+        STREAM_BATTERY_PARKED_RESUBSCRIBE_SECONDS and the rest up to STREAM_PARKED_RESUBSCRIBE_SECONDS (cut short as
         soon as something happens). Charging counts as parked for all but _CHARGING_STREAMS."""
         wake = self.__dict__.get("_stream_wake")
         if wake is None:
@@ -1495,12 +1502,11 @@ class PolestarCoordinator(DataUpdateCoordinator[PolestarVehicleData]):
             self._note_reconnect("lookout wait")
             await asyncio.sleep(max(wait, STREAM_LOOKOUT_RESUBSCRIBE_SECONDS))
             return
-        quiet = attr in _QUIET_PARKED_STREAMS
-        parked = STREAM_QUIET_PARKED_RESUBSCRIBE_SECONDS if quiet else STREAM_PARKED_RESUBSCRIBE_SECONDS
+        parked = _PARKED_WAITS.get(attr, STREAM_PARKED_RESUBSCRIBE_SECONDS)
         try:
             await asyncio.wait_for(wake.wait(), timeout=max(wait, parked))
         except TimeoutError:
-            self._note_reconnect(f"parked wait ({parked / 60:.0f} min)")
+            self._note_reconnect(f"parked wait ({f'{parked / 60:.0f} min' if parked >= 60 else f'{parked:.0f} s'})")
         else:
             last = getattr(self, "_last_wake", None)
             self._note_reconnect(f"parked wait cut short: {last[0] if last else '?'}")
