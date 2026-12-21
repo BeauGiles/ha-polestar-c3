@@ -629,5 +629,6 @@ def test_the_diagnostics_hide_the_identifying_car_record_fields():
     import importlib.util, pathlib, re
 
     source = (pathlib.Path(__file__).parents[1] / "custom_components/polestar/diagnostics.py").read_text()
-    for name in ("battery_pack_serial_number", "visual_id", "grid_operator_inverter_number"):
+    for name in ("battery_pack_serial_number", "grid_operator_inverter_number"):
         assert re.search(rf'^\s+"{name}",$', source, re.M)
+    assert '"visual_id"' not in source  # the car's build, kept on purpose

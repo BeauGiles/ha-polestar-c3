@@ -38,7 +38,6 @@ TO_REDACT = {
     "plug_and_charge_pcid",
     "vin",
     "battery_pack_serial_number",
-    "visual_id",
     "grid_operator_inverter_number",
     "registration_plate",
     "nickname",

@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import re
 from pathlib import Path
+from types import SimpleNamespace
 
 ROOT = Path(__file__).parents[1] / "custom_components" / "polestar"
 SENSOR = (ROOT / "sensor.py").read_text()
@@ -39,3 +40,11 @@ def test_software_installed_sensor_is_added_and_named():
     for path in (ROOT / "strings.json", ROOT / "translations" / "en.json"):
         assert json.loads(path.read_text())["entity"]["sensor"]["software_installed"]["name"] == "Software installed"
     assert re.search(r'_attr_unique_id = f"\{self\._vehicle\.vin\}_software_installed"', body)
+
+
+def test_time_to_charge_for_trip_is_unknown_without_a_trip():
+    code = re.search(r"value_fn=(lambda d: .*),", _description("time_to_target"))[1]
+    value = eval(code)  # noqa: S307 - our own source
+    battery = lambda minutes: SimpleNamespace(battery=SimpleNamespace(time_to_target=minutes))  # noqa: E731
+    assert value(battery(0)) is None and value(battery(42)) == 42
+    assert value(SimpleNamespace(battery=None)) is None

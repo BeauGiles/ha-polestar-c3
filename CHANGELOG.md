@@ -6,6 +6,11 @@ Dates are 2026.
 
 ## Unreleased
 
+### Changed
+
+- **Time to charge for trip** shows as unknown instead of 0 when the car gives no time, which is whenever no trip needs a charge.
+- The diagnostics download keeps the car's visual id.
+
 ## 0.7.3b3 (19 December)
 
 Updating needs nothing: no entity IDs change.
