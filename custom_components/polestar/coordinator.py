@@ -6,7 +6,7 @@ import asyncio
 import logging
 import time
 from collections.abc import Awaitable, Callable, Iterable
-from dataclasses import MISSING, dataclass, field, fields, replace
+from dataclasses import MISSING, dataclass, field, fields, is_dataclass, replace
 from datetime import datetime, time as dt_time, timedelta, timezone
 from typing import TYPE_CHECKING, Any
 
@@ -51,7 +51,7 @@ from polestar_api.models.air_quality import AirQualityReport
 from polestar_api.models.weather import WeatherReport
 
 from .command_guard import CommandGuard
-from .events import EventHistory
+from .events import EventHistory, FieldWatch, StreamLog
 from .const import (
     CONF_ACTIVE_INTERVAL,
     CONF_CLIMATE_TIMERS,
@@ -71,6 +71,7 @@ from .const import (
     STREAM_QUIET_PARKED_RESUBSCRIBE_SECONDS,
     STREAM_RETRY_DELAY,
 )
+from .trips import TripWatch
 from .utils import (
     PollGrid,
     RateLimit,
@@ -409,6 +410,27 @@ def _attr_default(attr: str) -> Any:
     if spec.default_factory is not MISSING:
         return spec.default_factory()
     return spec.default
+
+
+def _unmapped_fields(value: Any, path: str = "") -> dict[str, Any]:
+    """The fields in a reading, at any depth, that the library doesn't know, as {"<part>.unknown_<n>": raw value}."""
+    if not is_dataclass(value) or isinstance(value, type):
+        return {}
+    out = {f"{path}unknown_{num}": raw for num, raw in (getattr(value, "_unknown", None) or {}).items()}
+    for item in fields(value):
+        out |= _unmapped_fields(getattr(value, item.name), f"{path}{item.name}.")
+    return out
+
+
+# Climate readings that move by themselves every minute while it runs.
+_CLIMATE_COUNTDOWN = ("time_remaining", "ending_at", "current_temperature_celsius")
+
+
+def _only_countdown_changed(before: Any, after: Any) -> bool:
+    """The climate reading differs only in its countdown, which is not someone using the car."""
+    if not isinstance(before, ClimatizationInfo) or not isinstance(after, ClimatizationInfo):
+        return False
+    return before != after and before == replace(after, **{name: getattr(before, name) for name in _CLIMATE_COUNTDOWN})
 
 
 class PolestarCoordinator(DataUpdateCoordinator[PolestarVehicleData]):
@@ -1132,7 +1154,19 @@ class PolestarCoordinator(DataUpdateCoordinator[PolestarVehicleData]):
         now = time.monotonic()
         availability = data.availability
         driving_now = bool(in_use(availability))
-        if self._was_driving and not driving_now:
+        trips = self.__dict__.setdefault("_trip_watch", TripWatch())
+        odometer = getattr(getattr(data, "odometer", None), "odometer_meters", None) or None
+        ended = False
+        if driving_now and not self._was_driving:
+            trips.started(now, odometer)
+        elif self._was_driving and not driving_now:
+            ended = trips.ended(now, odometer)
+            if not ended:
+                self._event("short trip, odometer not moved: not counted as a trip unless it moves")
+                self._wake_streams("short trip ended")  # the held odometer stream shows whether it moved
+        elif not driving_now:
+            ended = trips.moved(now, odometer)
+        if ended:
             self._post_trip_until = now + POST_TRIP_SECONDS
             self._start_post_trip_parked_reads()
             self._wake_streams("trip just ended")  # resubscribe the streams held while driving
@@ -1203,10 +1237,23 @@ class PolestarCoordinator(DataUpdateCoordinator[PolestarVehicleData]):
 
         previous = self.data or PolestarVehicleData()
         changed = {attr: value for attr, value in fresh.items() if getattr(previous, attr) != value}
+        # Fields nobody has mapped yet don't count towards equality: record their changes and keep the latest reading,
+        # so diagnostics don't show an old value.
+        watch = self.__dict__.setdefault("_field_watch", FieldWatch())
+        unmapped = {}
+        for attr, value in fresh.items():
+            if value is not None:
+                fields_now = _unmapped_fields(value)
+                if fields_now != _unmapped_fields(getattr(previous, attr)):
+                    unmapped[attr] = value
+                for line in watch.changes(attr, fields_now):
+                    self._event("%s", line)
         if not changed:
+            if unmapped and self.data is not None:
+                self.data = replace(previous, **unmapped)
             return False
 
-        data = replace(previous, **changed)
+        data = replace(previous, **unmapped, **{a: v for a, v in changed.items() if a not in unmapped})
         if "software" in changed:
             self._update_installed_version_cache(data.software)
         self.data = data
@@ -1330,7 +1377,10 @@ class PolestarCoordinator(DataUpdateCoordinator[PolestarVehicleData]):
             return True
         return car_awake(self.data.availability if self.data else None)
 
-    def _event(self, line: str, *args: Any) -> None:
+    def _stream_log(self) -> StreamLog:
+        return self.__dict__.setdefault("_stream_log_state", StreamLog())
+
+    def _event(self, line: str, *args: Any, keep: bool = True) -> None:
         """Add to the diagnostics event history, and to the debug log. No identifiers or positions in ``line``."""
         text = line % args if args else line
         history = self.__dict__.get("events")
@@ -1363,11 +1413,23 @@ class PolestarCoordinator(DataUpdateCoordinator[PolestarVehicleData]):
 
     def _wake_streams(self, reason: str = "other") -> None:
         wake = self.__dict__.get("_stream_wake")
-        if wake is not None:
-            wake.set()
-        wakes = self.__dict__.setdefault("_wakes", {})
-        wakes[reason] = wakes.get(reason, 0) + 1
-        self._last_wake = (reason, time.time())
+        if wake is None:
+            return
+        # Count and log only what cuts a wait short: nearly every reading while the car is active calls this.
+        if not wake.is_set() and self.__dict__.get("_streams_waiting", 0) > 0:
+            self._event("waking parked streams: %s", reason)
+            wakes = self.__dict__.setdefault("_wakes", {})
+            wakes[reason] = wakes.get(reason, 0) + 1
+            self._last_wake = (reason, time.time())
+        wake.set()
+
+    async def _wait_for_wake(self, wake: asyncio.Event, timeout: float) -> None:
+        """Wait for something to happen, at most ``timeout`` seconds (then TimeoutError), counted as a waiting stream."""
+        self._streams_waiting = self.__dict__.get("_streams_waiting", 0) + 1
+        try:
+            await asyncio.wait_for(wake.wait(), timeout=timeout)
+        finally:
+            self._streams_waiting -= 1
 
     def _note_reconnect(self, how: str) -> None:
         counts = self.__dict__.setdefault("_reconnects", {})
@@ -1432,7 +1494,7 @@ class PolestarCoordinator(DataUpdateCoordinator[PolestarVehicleData]):
                 wake = self._stream_wake = asyncio.Event()
             wake.clear()  # while driving every stream resubscribes at once, so no parked wait is cut short here
             try:
-                await asyncio.wait_for(wake.wait(), timeout=_DRIVING_RECHECK_SECONDS)
+                await self._wait_for_wake(wake, _DRIVING_RECHECK_SECONDS)
             except TimeoutError:
                 pass
             await asyncio.sleep(0)
@@ -1509,7 +1571,7 @@ class PolestarCoordinator(DataUpdateCoordinator[PolestarVehicleData]):
             return
         parked = _PARKED_WAITS.get(attr, STREAM_PARKED_RESUBSCRIBE_SECONDS)
         try:
-            await asyncio.wait_for(wake.wait(), timeout=max(wait, parked))
+            await self._wait_for_wake(wake, max(wait, parked))
         except TimeoutError:
             self._note_reconnect(f"parked wait ({f'{parked / 60:.0f} min' if parked >= 60 else f'{parked:.0f} s'})")
         else:
@@ -1587,7 +1649,7 @@ class PolestarCoordinator(DataUpdateCoordinator[PolestarVehicleData]):
             if attr == "charging_error":
                 await self._wait_until_errors_matter()
             subscribed_at = time.monotonic()
-            self._event("%s stream: subscribing", attr)
+            self._event("%s stream: subscribing", attr, keep=self._stream_log().opened(attr))
             try:
                 received = False
                 in_this_subscription = 0
@@ -1609,20 +1671,22 @@ class PolestarCoordinator(DataUpdateCoordinator[PolestarVehicleData]):
                     self._streamed_attrs.add(attr)
                     changed = self._async_apply_values({attr: merged_value}, self.next_fetch_generation())
                     if attr == "availability":
+                        # The first is only the state on subscribing; a change is recorded as "usage mode changed".
                         self._event("%s stream: %s%s", attr, self._describe_availability(value),
-                                    "" if in_this_subscription == 1 else " (pushed)")
+                                    "" if in_this_subscription == 1 else " (pushed)", keep=in_this_subscription >= 2)
                     elif changed or in_this_subscription >= 2:
                         self._event("%s stream: %s", attr,
                                     ("pushed a change" if changed else "pushed, no change")
                                     if in_this_subscription >= 2 else "current state changed")
-                    if changed:
+                    if changed and not (attr == "climate" and _only_countdown_changed(current.climate, merged_value)):
                         self._note_activity(attr)
                 self.__dict__.setdefault("stream_last_session", {})[attr] = time.monotonic() - subscribed_at
                 self.__dict__.setdefault("stream_subscriptions", {})[attr] = (
                     self.__dict__.get("stream_subscriptions", {}).get(attr, 0) + 1
                 )
-                self._event("%s stream: closed after %.0f s, %d message(s)", attr,
-                            time.monotonic() - subscribed_at, in_this_subscription)
+                lasted = time.monotonic() - subscribed_at
+                self._event("%s stream: closed after %.0f s, %d message(s)", attr, lasted, in_this_subscription,
+                            keep=self._stream_log().closed(attr, lasted))
                 if received:
                     # Server closed a subscription after delivering data (normal
                     # GOAWAY behaviour, about every 2 minutes) — resubscribe, but never sooner than the
@@ -1672,6 +1736,7 @@ class PolestarCoordinator(DataUpdateCoordinator[PolestarVehicleData]):
     def _stream_retry_delay(self, attr: str, failures: int, err: Exception) -> float | None:
         """Return the backoff delay in seconds, or None to stop retrying."""
         status = getattr(getattr(err, "status", None), "name", None)
+        self._stream_log().failed(attr)
         self._event("%s stream: failed (%s), attempt %d", attr, status or type(err).__name__, failures)
         if failures >= STREAM_MAX_RETRIES:
             _LOGGER.warning(

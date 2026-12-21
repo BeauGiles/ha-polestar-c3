@@ -23,13 +23,14 @@ Data that changes slowly is read less often than the poll:
 | Weather and health | Every 15 minutes (5 while in use) |
 | Trip dashboard | Every 15 minutes (every poll while in use) |
 | Charge and climate timer settings | The **Settings check interval** option while parked and unplugged; every 5 minutes while in use or plugged in |
-| Parked location | Every 15 minutes (every poll while in use, and 1 and 3 minutes after a trip ends) |
+| Parked location | Every 15 minutes (every poll while in use, and 1 and 3 minutes after a trip ends²) |
 | Charge now override | Every poll while plugged in, hourly otherwise |
 | Charge locations | Every 15 minutes¹ |
 | Software updates, connectivity, outside air quality and pollen | Hourly |
 | Car record (capabilities) | Daily |
 
 1. Whether the car is at one is read only when it has saved locations.
+2. Under a minute of driving counts as a trip only once the odometer has moved.
 
 - **Refresh** reads all of it at once, re-checks features the car didn't support, and re-reads the car record.
 - What the car answers "not supported" to is remembered for that car across restarts, so startup doesn't ask again. It is re-checked daily.
@@ -37,4 +38,4 @@ Data that changes slowly is read less often than the poll:
 - If Polestar answers "too many requests", polling pauses for 5 minutes, doubling each time it happens again, up to an hour.
 - Diagnostics show how long ago each value was polled and how often that happened.
 
-For what one car actually did, see [Diagnostics](diagnostics.md): its event history shows each stream connecting and closing, and each poll interval change.
+For what one car actually did, see [Diagnostics](diagnostics.md): its event history shows each pushed change, stream failure and poll interval change, and it counts every connection.

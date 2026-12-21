@@ -95,6 +95,25 @@ class ElectricInletType(IntEnum):
     GB_T_AC = 9
 
 
+class EndOwnershipAction(IntEnum):
+    """What the app offers to do when the car changes hands (car record field 55), as the Volvo Cars app names them."""
+
+    UNSPECIFIED = 0
+    REMOVE_APP_ACCESS = 1
+    REMOTE_FACTORY_RESET = 2
+    REVOKE_INTERNET_AGREEMENT = 3
+    RETAIN_SUBSCRIPTION_SERVICES = 4
+    DELETE_ACCOUNT_LINKS = 5
+    REVOKES_DIGITAL_KEYS = 6
+    TERMINATE_PLUG_AND_CHARGE_CONTRACTS = 7
+
+
+def end_ownership_action_names(packed: bytes) -> list[str]:
+    """The packed numbers as names; one the app doesn't name either stays a number."""
+    known = {int(action): action.name for action in EndOwnershipAction}
+    return [known.get(number, str(number)) for number in packed]
+
+
 class DriverSide(IntEnum):
     UNSPECIFIED = 0
     LEFT = 1
@@ -579,6 +598,7 @@ class CarDetails(ProtoMessage, schema={
     51: "notification",
     52: "reports_avg_fuel_consumption_last_trip",
     53: "reports_avg_speed_last_trip",
+    55: "end_ownership_actions",
     60: "supports_send_navigation_destination",
     61: "supports_navigated_pilot_assist",
     62: "supports_cloud_based_ota_download_consent",
@@ -638,6 +658,7 @@ class CarDetails(ProtoMessage, schema={
     notification: Notification | None = None
     reports_avg_fuel_consumption_last_trip: bool = False
     reports_avg_speed_last_trip: bool = False
+    end_ownership_actions: bytes = b""  # packed EndOwnershipAction numbers
     supports_send_navigation_destination: bool = False
     supports_navigated_pilot_assist: bool = False
     supports_cloud_based_ota_download_consent: bool = False

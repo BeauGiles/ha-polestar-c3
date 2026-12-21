@@ -353,3 +353,59 @@ def test_a_read_between_polls_counts_from_the_poll_before(setup):
     coordinator._fetched_at["climate_timers"] = clock.t  # a command's follow-up read
     clock.t += 1800 - 250
     assert "climate_timers" in coordinator._attrs_due(data)  # 30 minutes after that poll, not 40
+
+
+def test_a_short_trip_waits_for_the_odometer_but_wakes_the_held_streams(setup):
+    from polestar_api.models.odometer import OdometerStatus
+
+    module, coordinator, clock = setup
+    reads, woken = [], []
+    coordinator._start_post_trip_parked_reads = lambda: reads.append(1)
+    coordinator._wake_streams = lambda reason="": woken.append(reason)
+
+    def step(mode, metres):
+        coordinator._adapt_poll_interval(module.PolestarVehicleData(
+            availability=Availability(usage_mode=mode), odometer=OdometerStatus(odometer_meters=metres)))
+
+    step(UsageMode.INACTIVE, 1000)
+    step(UsageMode.DRIVING, 1000)
+    clock.t += 15
+    step(UsageMode.INACTIVE, 1000)
+    assert reads == [] and coordinator._post_trip_until <= clock.t and woken == ["short trip ended"]
+    step(UsageMode.INACTIVE, 1100)  # it did move
+    assert reads == [1] and coordinator._post_trip_until > clock.t and woken[-1] == "trip just ended"
+
+
+def test_the_climate_countdown_is_not_activity(setup):
+    from polestar_api.models.climate import ClimatizationInfo, ClimatizationRunningStatus
+
+    module, _, _ = setup
+    only = module._only_countdown_changed
+    on = ClimatizationInfo(running_status=ClimatizationRunningStatus.ACTIVE, time_remaining=20, ending_at=500)
+    assert only(on, module.replace(on, time_remaining=19, ending_at=501)) is True
+    assert only(on, module.replace(on, time_remaining=0, running_status=ClimatizationRunningStatus.IDLE)) is False
+    assert only(on, module.replace(on, errors=("battery_low",))) is False
+    assert only(None, on) is False
+
+
+def test_an_unmapped_field_is_recorded_and_kept_current(setup):
+    from polestar_api.models.battery import Battery
+
+    module, coordinator, _ = setup
+    coordinator.async_update_listeners = lambda: None
+    coordinator.data = None
+
+    def apply(raw):
+        return coordinator._async_apply_values({"battery": Battery.from_bytes(raw)}, coordinator.next_fetch_generation())
+
+    level = bytes([4 << 3, 80])
+    field_32 = bytes([0x80, 0x02, 1])
+    apply(level)
+    assert apply(level + field_32) is False  # entities don't change
+    assert module._unmapped_fields(coordinator.data.battery) == {"unknown_32": 1}
+    apply(level)
+    assert module._unmapped_fields(coordinator.data.battery) == {}
+    lines = [line.split(" ", 1)[1] for line in coordinator.events.lines()]
+    assert [line for line in lines if line.startswith("unmapped")] == [
+        "unmapped field battery.unknown_32: not sent -> 1", "unmapped field battery.unknown_32: 1 -> not sent",
+    ]

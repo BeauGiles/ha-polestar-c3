@@ -297,7 +297,8 @@ SENSORS: tuple[PolestarSensorDescription, ...] = (
         native_unit_of_measurement=UnitOfTime.MINUTES,
         suggested_display_precision=0,
         entity_category=EntityCategory.DIAGNOSTIC,
-        value_fn=lambda d: d.battery.time_to_min_soc if d.battery else None,
+        # 0 means nothing is charging towards a minimum SoC, so it shows as unknown.
+        value_fn=lambda d: (d.battery.time_to_min_soc or None) if d.battery else None,
     ),
     PolestarSensorDescription(
         key="charging_status",
