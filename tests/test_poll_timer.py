@@ -368,3 +368,22 @@ def test_battery_updates_while_charging_do_not_wake_the_parked_streams(monkeypat
     assert "car active" not in woken
     apply("climate", SimpleNamespace(is_active=True))  # something else is happening: wake them
     assert woken[-1] == "car active"
+
+
+@pytest.mark.asyncio
+async def test_a_push_that_changes_nothing_is_counted_but_not_in_the_history(monkeypatch):
+    module, _ = _load(monkeypatch, FakeRegistry())
+    coordinator = _push_coordinator(module)
+    coordinator._streamed_attrs, coordinator._stream_last_data = set(), {}
+
+    async def stream():
+        for value in ("a", "a", "b"):
+            yield value
+        raise asyncio.CancelledError
+
+    with pytest.raises(asyncio.CancelledError):
+        await coordinator._async_run_stream("precleaning", stream)
+    lines = [line.split(" ", 1)[1] for line in coordinator.events.lines()]
+    assert "precleaning stream: pushed a change" in lines
+    assert not any("no change" in line for line in lines)
+    assert coordinator.stream_counts["precleaning"] == {"readings": 3, "pushed_updates": 2}

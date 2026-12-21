@@ -350,9 +350,9 @@ _SLOW_FETCH_SECONDS: dict[str, float] = {
     "health": 900.0,
     "dashboard": 900.0,
     "charge_locations": 900.0,
-    # The parked position only changes after a trip: every poll while in use, re-read 1 and 3 minutes after a trip
-    # (_POST_TRIP_PARKED_READS), every 15 minutes otherwise.
-    "parked_location": 900.0,
+    # The parked position only changes after a trip: re-read 1 and 3 minutes after one (_POST_TRIP_PARKED_READS),
+    # every 30 minutes otherwise. Not more often in use: during a drive it is still the previous spot.
+    "parked_location": 1800.0,
     # Charge and timer settings only change when someone changes them (a command here re-reads its own at once):
     # every 30 minutes while parked, unplugged and quiet; every _SETTINGS_ACTIVE_SECONDS while in use or plugged in.
     "charge_timer": 1800.0,
@@ -367,7 +367,7 @@ _SETTINGS_ACTIVE_SECONDS = 300.0
 _CHARGE_NOW_UNPLUGGED_SECONDS = 3600.0
 # While someone is using the car, the climate runs, or a trip just ended (0 = every poll). Health every 5 minutes:
 # reading it every poll was a quarter of the requests on a 29 Nov 2026 drive.
-_IN_USE_FETCH_SECONDS: dict[str, float] = {"weather": 300.0, "health": 300.0, "dashboard": 0.0, "parked_location": 0.0}
+_IN_USE_FETCH_SECONDS: dict[str, float] = {"weather": 300.0, "health": 300.0, "dashboard": 0.0}
 # After a trip ends the parked location is re-read at these delays (seconds): the backend may only update it a
 # little after the car stops.
 _POST_TRIP_PARKED_READS: tuple[int, ...] = (60, 180)
@@ -1678,9 +1678,10 @@ class PolestarCoordinator(DataUpdateCoordinator[PolestarVehicleData]):
                         self._event("%s stream: %s%s", attr, self._describe_availability(value),
                                     "" if in_this_subscription == 1 else " (pushed)", keep=in_this_subscription >= 2)
                     elif changed or in_this_subscription >= 2:
+                        # A push that changes nothing only goes to the debug log; ``pushed_updates`` counts it.
                         self._event("%s stream: %s", attr,
                                     ("pushed a change" if changed else "pushed, no change")
-                                    if in_this_subscription >= 2 else "current state changed")
+                                    if in_this_subscription >= 2 else "current state changed", keep=changed)
                     if changed and not (attr == "climate" and _only_countdown_changed(current.climate, merged_value)):
                         self._note_activity(attr)
                 self.__dict__.setdefault("stream_last_session", {})[attr] = time.monotonic() - subscribed_at

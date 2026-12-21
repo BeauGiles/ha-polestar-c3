@@ -10,9 +10,11 @@ Dates are 2026.
 
 - While parked, the air purification stream reconnects after 15 minutes instead of 5. A trip ending or climate starting still wakes it at once.
 - A door, lock or climate change keeps the streams quick for 3 minutes instead of 5.
+- The parked location is read every 30 minutes, instead of every 15 while parked and on every poll while in use. During a drive it is still the previous spot. It is still read 1 and 3 minutes after a trip.
 - **Time to charge for trip** and **Time to minimum SoC** show as unknown instead of 0 when the car gives no time, which is whenever no trip needs a charge or no minimum SoC applies.
 - The diagnostics download keeps the car's visual id.
 - The diagnostics event history leaves out routine stream reconnects, which happen every 2 minutes or so and filled most of its 5,000 lines, so it covers a full day. The first connection, early closes, failures and recoveries are still listed.
+- The event history leaves out pushed updates that changed nothing. `pushed_updates` in the diagnostics still counts them.
 - `wakes` in the diagnostics counts only what cut a stream's wait short.
 - The event history also shows when a field nobody has mapped yet appears, changes or goes away.
 - When the car reports driving for under a minute, it counts as a trip only once the odometer has moved. Getting in or opening a door can report driving for a few seconds, and each time set off 5 minutes of quick updates and two reads of the parked location.

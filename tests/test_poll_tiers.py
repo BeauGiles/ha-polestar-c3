@@ -420,3 +420,14 @@ def test_a_door_or_lock_change_keeps_the_streams_live_for_3_minutes(setup):
     assert coordinator._streams_lively("availability")
     clock.t += 2
     assert not coordinator._streams_lively("availability")
+
+
+@pytest.mark.parametrize("mode", [UsageMode.INACTIVE, UsageMode.DRIVING])
+def test_the_parked_location_is_read_every_30_minutes(setup, mode):
+    module, coordinator, clock = setup
+    data = module.PolestarVehicleData(availability=Availability(usage_mode=mode))
+    _read_everything(module, coordinator, clock)
+    clock.t += 1500
+    assert "parked_location" not in coordinator._attrs_due(data)
+    clock.t += 301
+    assert "parked_location" in coordinator._attrs_due(data)
