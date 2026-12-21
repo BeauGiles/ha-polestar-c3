@@ -16,6 +16,7 @@ from homeassistant.core import HomeAssistant
 
 from polestar_api import codec
 from polestar_api import grpc as grpc_call
+from polestar_api.models.car_information import end_ownership_action_names
 from polestar_api.services.chronos import wrap_chronos
 from polestar_api.wire import describe_raw, unknown_fields
 
@@ -48,7 +49,10 @@ def _serialize(value: Any) -> Any:
     """Convert models to JSON-friendly structures, keeping enum names readable."""
     if is_dataclass(value) and not isinstance(value, type):
         # Fields the library doesn't know yet are kept as unknown_<n>, so new ones show up here first.
-        return {f.name: _serialize(getattr(value, f.name)) for f in fields(value)} | unknown_fields(value)
+        out = {f.name: _serialize(getattr(value, f.name)) for f in fields(value)} | unknown_fields(value)
+        if "end_ownership_actions" in out:
+            out["end_ownership_actions"] = end_ownership_action_names(value.end_ownership_actions)
+        return out
     if isinstance(value, Enum):
         return value.name
     if isinstance(value, datetime):

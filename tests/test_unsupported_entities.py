@@ -1078,7 +1078,7 @@ def test_stream_pacing_counts_wakes_and_reconnects(monkeypatch):
     module, _ = _load(monkeypatch, FakeRegistry())
     coordinator = _coordinator(module, SimpleNamespace(vin="VIN"))
     coordinator.data = None
-    coordinator._stream_wake = asyncio.Event()
+    coordinator._stream_wake, coordinator._streams_waiting = asyncio.Event(), 1
     coordinator._note_command()
     asyncio.run(coordinator._resubscribe_pause(0, "battery"))
     pacing = coordinator.stream_pacing()
@@ -1146,3 +1146,40 @@ def test_charge_location_actions_refuse_an_unknown_id(monkeypatch):
     coordinator.data = SimpleNamespace(charge_locations=[_location("home", "Home")])
     with pytest.raises(Exception, match=r"no saved charge location with id hom\. Saved: Home \(home\)"):
         asyncio.run(coordinator.async_delete_charge_location("hom"))
+
+
+def test_wakes_count_only_what_cuts_a_wait_short(monkeypatch):
+    import asyncio
+
+    module, _ = _load(monkeypatch, FakeRegistry())
+    coordinator = _coordinator(module, SimpleNamespace(vin="VIN"))
+    coordinator.data = None
+
+    async def scenario():
+        coordinator._stream_wake = asyncio.Event()
+        coordinator._wake_streams("nobody waiting")
+        assert coordinator._stream_wake.is_set()  # still set, for whoever checks next
+        coordinator._stream_wake.clear()
+        waiting = [asyncio.create_task(coordinator._wait_for_wake(coordinator._stream_wake, 5)) for _ in range(2)]
+        await asyncio.sleep(0)
+        coordinator._wake_streams("plugged in")
+        coordinator._wake_streams("command")  # already awake
+        await asyncio.gather(*waiting)
+        assert coordinator._streams_waiting == 0
+        coordinator._stream_wake.clear()
+        try:
+            await coordinator._wait_for_wake(coordinator._stream_wake, 0.001)
+        except TimeoutError:
+            pass
+        assert coordinator._streams_waiting == 0  # a wait that ran out is over too
+
+    asyncio.run(scenario())
+    assert coordinator.stream_pacing()["wakes"] == {"plugged in": 1}
+
+
+def test_routine_lines_stay_out_of_the_event_history(monkeypatch):
+    module, _ = _load(monkeypatch, FakeRegistry())
+    coordinator = _coordinator(module, FakeVehicle({}))
+    coordinator._event("%s stream: routine", "battery", keep=False)
+    coordinator._event("%s stream: unusual", "battery")
+    assert [line.split(" ", 1)[1] for line in coordinator.events.lines()] == ["battery stream: unusual"]

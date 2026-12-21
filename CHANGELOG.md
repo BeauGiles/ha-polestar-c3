@@ -8,8 +8,14 @@ Dates are 2026.
 
 ### Changed
 
-- **Time to charge for trip** shows as unknown instead of 0 when the car gives no time, which is whenever no trip needs a charge.
+- **Time to charge for trip** and **Time to minimum SoC** show as unknown instead of 0 when the car gives no time, which is whenever no trip needs a charge or no minimum SoC applies.
 - The diagnostics download keeps the car's visual id.
+- The diagnostics event history leaves out routine stream reconnects, which happen every 2 minutes or so and filled most of its 5,000 lines, so it covers a full day. The first connection, early closes, failures and recoveries are still listed.
+- `wakes` in the diagnostics counts only what cut a stream's wait short.
+- The event history also shows when a field nobody has mapped yet appears, changes or goes away.
+- When the car reports driving for under a minute, it counts as a trip only once the odometer has moved. Getting in or opening a door can report driving for a few seconds, and each time set off 5 minutes of quick updates and two reads of the parked location.
+- The climate countdown no longer counts as someone using the car, so streams settle as soon as the climate stops. Starting and stopping the climate still counts.
+- **Vehicle info** and the diagnostics download name what the app offers when the car changes hands (`c3_end_ownership_actions`), for example `remove_app_access`.
 
 ## 0.7.3b3 (19 December)
 

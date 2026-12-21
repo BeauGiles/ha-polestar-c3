@@ -632,3 +632,19 @@ def test_the_diagnostics_hide_the_identifying_car_record_fields():
     for name in ("battery_pack_serial_number", "grid_operator_inverter_number"):
         assert re.search(rf'^\s+"{name}",$', source, re.M)
     assert '"visual_id"' not in source  # the car's build, kept on purpose
+
+
+@pytest.mark.asyncio
+async def test_end_ownership_actions_are_named(monkeypatch):
+    # A 2026 Polestar 2 (21 Dec 2026): field 55 = 01 03 02 06. A number the app doesn't name is kept.
+    from polestar_api.models.car_information import CarDetails, end_ownership_action_names
+
+    packed = bytes([(55 << 3 | 2) & 0x7F | 0x80, (55 << 3 | 2) >> 7, 5, 1, 3, 2, 6, 42])
+    assert end_ownership_action_names(CarDetails.from_bytes(packed).end_ownership_actions) == [
+        "REMOVE_APP_ACCESS", "REVOKE_INTERNET_AGREEMENT", "REMOTE_FACTORY_RESET", "REVOKES_DIGITAL_KEYS", "42",
+    ]
+    vehicle = _vehicle(monkeypatch, _response(_capable_car(flat=packed)))
+    await vehicle.async_load_car_information()
+    assert vehicle.car_capabilities["end_ownership_actions"] == [
+        "remove_app_access", "revoke_internet_agreement", "remote_factory_reset", "revokes_digital_keys", "42",
+    ]

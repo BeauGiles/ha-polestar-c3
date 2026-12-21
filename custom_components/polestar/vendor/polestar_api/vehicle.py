@@ -10,6 +10,7 @@ from typing import TYPE_CHECKING
 from .models.availability import Availability
 from .naming import model_from_slug
 from .models.battery import Battery
+from .models.car_information import end_ownership_action_names
 from .models.charge_location import ChargeLocation
 from .models.chronos_errors import ChargeNowState, ChronosErrors
 from .models.consent import PrivacySetting, PrivacySettingDetail, RemoteFunctionDataSharing
@@ -89,6 +90,9 @@ def _non_default_fields(obj: object) -> dict:
         elif isinstance(value, IntEnum):
             if int(value):
                 result[name] = value.name.lower()
+        elif name == "end_ownership_actions":
+            if value:
+                result[name] = [action.lower() for action in end_ownership_action_names(value)]
         elif value not in (None, "", 0, 0.0, False):
             result[name] = value
     return result
