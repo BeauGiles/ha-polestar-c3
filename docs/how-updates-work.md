@@ -23,7 +23,7 @@ Data that changes slowly is read less often than the poll:
 | Weather and health | Every 15 minutes (5 while in use) |
 | Trip dashboard | Every 15 minutes (every poll while in use) |
 | Charge and climate timer settings | The **Settings check interval** option while parked and unplugged; every 5 minutes while in use or plugged in |
-| Parked location | Every 15 minutes (every poll while in use, and 1 and 3 minutes after a trip ends²) |
+| Parked location | Every 30 minutes, and 1 and 3 minutes after a trip ends² |
 | Charge now override | Every poll while plugged in, hourly otherwise |
 | Charge locations | Every 15 minutes¹ |
 | Software updates, connectivity, outside air quality and pollen | Hourly |

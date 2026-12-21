@@ -83,7 +83,7 @@ Both are Home Assistant integrations with the domain `polestar`, and both use th
 - **Time to charge for trip** (was Time to target), and the trip sensors say which trip they follow.
 - **Charging status** waits 15 seconds before showing a mid-charge drop to idle while the car is still plugged in.
 - **Charge and timer settings** are read every 30 minutes while the car is parked and unplugged, and every 5 while it is in use or plugged in. A change from Home Assistant shows at once.
-- **The parked location** is polled instead of streamed (every 15 minutes while parked). The live location stream stays.
+- **The parked location** is polled instead of streamed (every 30 minutes, and after each trip). The live location stream stays.
 - **The library is bundled** in the integration (`custom_components/polestar/vendor`) instead of installed from PyPI. Home Assistant installs only `httpx` and `grpclib`.
 - **Device name** is the model and the last 6 characters of the VIN, so entity IDs never depend on the registration plate. Upstream uses the plate when the car has one.
 
