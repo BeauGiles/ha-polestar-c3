@@ -314,7 +314,7 @@ def test_charging_only_keeps_the_battery_error_and_climate_streams_lively(monkey
 @pytest.mark.parametrize(
     ("attr", "seconds"),
     [("battery", "STREAM_BATTERY_PARKED_RESUBSCRIBE_SECONDS"), ("odometer", "STREAM_QUIET_PARKED_RESUBSCRIBE_SECONDS"), ("location", "STREAM_QUIET_PARKED_RESUBSCRIBE_SECONDS"),
-     ("climate", "STREAM_CLIMATE_PARKED_RESUBSCRIBE_SECONDS"), ("availability", "STREAM_PARKED_RESUBSCRIBE_SECONDS"), ("precleaning", "STREAM_PARKED_RESUBSCRIBE_SECONDS")],
+     ("climate", "STREAM_CLIMATE_PARKED_RESUBSCRIBE_SECONDS"), ("availability", "STREAM_PARKED_RESUBSCRIBE_SECONDS"), ("precleaning", "STREAM_QUIET_PARKED_RESUBSCRIBE_SECONDS")],
 )
 async def test_each_stream_has_its_own_wait_while_parked(monkeypatch, attr, seconds):
     module, _ = _load(monkeypatch, FakeRegistry())
