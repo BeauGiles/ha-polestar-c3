@@ -6,6 +6,10 @@ Dates are 2026.
 
 ## Unreleased
 
+## 0.7.3b4 (21 December)
+
+Updating needs nothing: no entity IDs change.
+
 ### Changed
 
 - While parked, the air purification stream reconnects after 15 minutes instead of 5. A trip ending or climate starting still wakes it at once.
