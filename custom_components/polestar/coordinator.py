@@ -1381,8 +1381,12 @@ class PolestarCoordinator(DataUpdateCoordinator[PolestarVehicleData]):
         return self.__dict__.setdefault("_stream_log_state", StreamLog())
 
     def _event(self, line: str, *args: Any, keep: bool = True) -> None:
-        """Add to the diagnostics event history, and to the debug log. No identifiers or positions in ``line``."""
+        """Add to the diagnostics event history (unless ``keep`` is False), and to the debug log. No identifiers or
+        positions in ``line``."""
         text = line % args if args else line
+        if not keep:
+            _LOGGER.debug("%s: %s", getattr(getattr(self, "vehicle", None), "vin", "?"), text)
+            return
         history = self.__dict__.get("events")
         if history is None:
             history = self.events = EventHistory()

@@ -1175,3 +1175,11 @@ def test_wakes_count_only_what_cuts_a_wait_short(monkeypatch):
 
     asyncio.run(scenario())
     assert coordinator.stream_pacing()["wakes"] == {"plugged in": 1}
+
+
+def test_routine_lines_stay_out_of_the_event_history(monkeypatch):
+    module, _ = _load(monkeypatch, FakeRegistry())
+    coordinator = _coordinator(module, FakeVehicle({}))
+    coordinator._event("%s stream: routine", "battery", keep=False)
+    coordinator._event("%s stream: unusual", "battery")
+    assert [line.split(" ", 1)[1] for line in coordinator.events.lines()] == ["battery stream: unusual"]
