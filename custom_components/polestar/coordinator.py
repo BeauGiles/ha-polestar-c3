@@ -123,7 +123,7 @@ _AVAILABILITY_REFRESH_SECONDS = 60.0
 _CHARGE_LIMITS_REFRESH_SECONDS = 300.0
 # After a stream shows the car being used (unlocked, door, climate, moved), check usage mode every minute for at
 # least this long, even before the car reports a usage mode that counts as in use.
-_AWAKE_AFTER_ACTIVITY_SECONDS = 300.0
+_AWAKE_AFTER_ACTIVITY_SECONDS = 180.0
 # Streams whose change suggests someone is about to use the car. Not battery: it changes every minute while charging.
 _WAKE_STREAMS = frozenset({"exterior", "climate", "odometer", "location"})
 # Streams that keep resubscribing quickly while parked (see STREAM_LOOKOUT_RESUBSCRIBE_SECONDS).
@@ -139,7 +139,7 @@ _DRIVING_RECHECK_SECONDS = 15.0  # a timer, not a request
 # Climate is here because it is often started from the phone while plugged in, which no other stream shows.
 _CHARGING_STREAMS = frozenset({"battery", "charging_error", "climate"})
 # Streams that wait STREAM_QUIET_PARKED_RESUBSCRIBE_SECONDS while parked, not STREAM_PARKED_RESUBSCRIBE_SECONDS.
-_QUIET_PARKED_STREAMS = frozenset({"odometer", "location"})
+_QUIET_PARKED_STREAMS = frozenset({"odometer", "location", "precleaning"})
 # While parked, how long each stream waits before resubscribing; STREAM_PARKED_RESUBSCRIBE_SECONDS if not listed.
 _PARKED_WAITS = {
     "battery": STREAM_BATTERY_PARKED_RESUBSCRIBE_SECONDS,
@@ -1447,7 +1447,7 @@ class PolestarCoordinator(DataUpdateCoordinator[PolestarVehicleData]):
         if now < getattr(self, "_post_trip_until", 0.0):
             return "trip ended in the last 5 min"
         if now < getattr(self, "_awake_until", 0.0):
-            return "activity in the last 5 min"
+            return "activity in the last 3 min"
         data = self.data
         if data is None:
             return "no data yet"
@@ -1552,10 +1552,9 @@ class PolestarCoordinator(DataUpdateCoordinator[PolestarVehicleData]):
 
     async def _resubscribe_pause(self, wait: float, attr: str = "") -> None:
         """Wait before resubscribing a stream the server closed: ``wait`` while something is happening; while
-        parked, the lookout (doors and locks) after STREAM_LOOKOUT_RESUBSCRIBE_SECONDS, the odometer and location up
-        to STREAM_QUIET_PARKED_RESUBSCRIBE_SECONDS, the battery up to
-        STREAM_BATTERY_PARKED_RESUBSCRIBE_SECONDS, climate up to STREAM_CLIMATE_PARKED_RESUBSCRIBE_SECONDS and the
-        rest up to STREAM_PARKED_RESUBSCRIBE_SECONDS (cut short as soon as something happens). Charging counts as parked for all but _CHARGING_STREAMS."""
+        parked, the lookout (doors and locks) after STREAM_LOOKOUT_RESUBSCRIBE_SECONDS and the rest up to their
+        _PARKED_WAITS (cut short as soon as something happens). Charging counts as parked for all but
+        _CHARGING_STREAMS."""
         wake = self.__dict__.get("_stream_wake")
         if wake is None:
             wake = self._stream_wake = asyncio.Event()

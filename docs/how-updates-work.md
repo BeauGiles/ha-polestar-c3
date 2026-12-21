@@ -8,10 +8,10 @@ Polestar ends each stream after about 2 minutes, and each resubscribe is a reque
 
 | When | Streams resubscribe |
 | --- | --- |
-| Something happens (a door, unlock, plug in, end of a trip, a command) | At once |
+| Something happens (a door, unlock, plug in, end of a trip, a command) | At once, and for 3 to 5 minutes after |
 | In use | At once, except odometer, climate and air purification, which only change at the start or end of a trip: they wait until the trip ends |
 | Charging | Battery, charging error and climate at once; the rest as if parked |
-| Parked | After 5 minutes; odometer and location after 15; battery after 30 seconds and climate after 1 minute, so plugging in or starting climate from the app shows soon after |
+| Parked | After 5 minutes; odometer, location and air purification after 15; battery after 30 seconds and climate after 1 minute, so plugging in or starting climate from the app shows soon after |
 | Always: doors and locks (the lookout) | After 30 seconds, so a door, unlock or the alarm shows within about 30 seconds and wakes the rest |
 
 The charging error stream is only open while the car is plugged in or just after a command, since a charging error can't happen otherwise.

@@ -36,7 +36,8 @@ STREAM_MIN_RESUBSCRIBE_INTERVAL = 30  # seconds between subscribes after a clean
 # Activity (a command, a stream showing the car in use, charging, climate) ends the wait early.
 STREAM_PARKED_RESUBSCRIBE_SECONDS = 300
 # The odometer and location streams don't change while parked (30 Nov 2026 diagnostics: 2 pushes each in 15.5 hours,
-# both at the end of a trip), so while parked they wait this long instead. Activity still ends the wait at once.
+# both at the end of a trip), nor does air purification, so while parked they wait this long instead. Activity,
+# including climate starting, still ends the wait at once.
 STREAM_QUIET_PARKED_RESUBSCRIBE_SECONDS = 900
 # The doors and locks stream is the lookout: while parked it still resubscribes after this long, so a door, lock,
 # unlock or the alarm shows within about 30 s and wakes the other streams.

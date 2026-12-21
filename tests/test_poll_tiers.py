@@ -409,3 +409,14 @@ def test_an_unmapped_field_is_recorded_and_kept_current(setup):
     assert [line for line in lines if line.startswith("unmapped")] == [
         "unmapped field battery.unknown_32: not sent -> 1", "unmapped field battery.unknown_32: 1 -> not sent",
     ]
+
+
+def test_a_door_or_lock_change_keeps_the_streams_live_for_3_minutes(setup):
+    module, coordinator, clock = setup
+    coordinator.data = module.PolestarVehicleData()
+    coordinator._wake = asyncio.Event()
+    coordinator._note_activity("exterior")
+    clock.t += 179
+    assert coordinator._streams_lively("availability")
+    clock.t += 2
+    assert not coordinator._streams_lively("availability")
