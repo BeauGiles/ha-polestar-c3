@@ -6,6 +6,10 @@ Dates are 2026.
 
 ## Unreleased
 
+## 0.7.3b6 (23 December)
+
+Updating needs nothing: no entity IDs change.
+
 ### Added
 
 - The event history in the diagnostics names each door, window and lock that changes, for example `lookout change: exterior.central_lock.lock_status: LOCKED -> UNLOCKED`. It only said that something on the exterior had changed.
