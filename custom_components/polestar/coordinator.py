@@ -83,6 +83,7 @@ from .utils import (
     in_use,
     local_utc_offset_minutes,
     poll_is_active,
+    status_changes,
     unreachable,
     vin_tail,
 )
@@ -1111,6 +1112,9 @@ class PolestarCoordinator(DataUpdateCoordinator[PolestarVehicleData]):
             elif current is not None:
                 values[attr] = getattr(current, attr)
 
+        if "exterior" in values and current is not None:
+            self._record_exterior_changes(current.exterior, values["exterior"])
+
         # Start from the current data: an attr the poll did not return keeps its
         # value instead of being reset (ericyew 0da9bc1).
         data = replace(self.data or previous, **values)
@@ -1255,6 +1259,8 @@ class PolestarCoordinator(DataUpdateCoordinator[PolestarVehicleData]):
             return False
 
         data = replace(previous, **unmapped, **{a: v for a, v in changed.items() if a not in unmapped})
+        if "exterior" in changed:
+            self._record_exterior_changes(previous.exterior, data.exterior)
         if "software" in changed:
             self._update_installed_version_cache(data.software)
         self.data = data
@@ -1402,6 +1408,13 @@ class PolestarCoordinator(DataUpdateCoordinator[PolestarVehicleData]):
         status = getattr(getattr(availability, "availability_status", None), "name", "?")
         reason = getattr(getattr(availability, "unavailable_reason", None), "name", "?")
         return f"usage mode {mode}, {status}" + ("" if status == "AVAILABLE" else f" ({reason})")
+
+    def _record_exterior_changes(self, previous: Any, current: Any) -> None:
+        """Add each door, window, lock and alarm change to the event history. The first reading is no change."""
+        if previous is None or current is None:
+            return
+        for change in status_changes(previous, current, "exterior"):
+            self._event("lookout change: %s", change)
 
     def _note_activity(self, attr: str) -> None:
         """A stream changed in a way that suggests the car is being used: start watching usage mode."""

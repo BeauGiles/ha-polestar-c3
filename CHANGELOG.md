@@ -6,6 +6,14 @@ Dates are 2026.
 
 ## Unreleased
 
+### Added
+
+- The event history in the diagnostics names each door, window and lock that changes, for example `lookout change: exterior.central_lock.lock_status: LOCKED -> UNLOCKED`. It only said that something on the exterior had changed.
+
+### Fixed
+
+- `api_calls` in the diagnostics counts from when the integration was last set up. Reloading it without restarting Home Assistant kept the old counts, which skewed the daily rate.
+
 ### Removed
 
 - `poll_active` in the diagnostics. It said true whenever the car was charging, even while polling at the idle rate. `update_interval_seconds` gives the rate in use, and the event history shows each change.

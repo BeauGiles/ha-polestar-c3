@@ -431,3 +431,60 @@ def test_the_parked_location_is_read_every_30_minutes(setup, mode):
     assert "parked_location" not in coordinator._attrs_due(data)
     clock.t += 301
     assert "parked_location" in coordinator._attrs_due(data)
+
+
+def _exterior(lock, front_right, windows=None):
+    from polestar_api.models.exterior import CentralLockStatus, DoorsStatus, DoorStatus, ExteriorStatus
+
+    return ExteriorStatus(
+        central_lock=CentralLockStatus(lock_status=lock),
+        doors=DoorsStatus(front_right=DoorStatus(open_status=front_right)),
+        windows=windows,
+    )
+
+
+def _lookout_lines(coordinator):
+    return [line.split(" ", 1)[1] for line in coordinator.events.lines() if "lookout change" in line]
+
+
+def test_the_event_history_names_every_door_and_lock_that_changed(setup):
+    from polestar_api.models.exterior import LockStatus, OpenStatus, WindowsStatus, WindowStatus
+
+    module, coordinator, _ = setup
+    coordinator.data = None
+    coordinator.async_update_listeners = lambda: None
+    coordinator._event("start")
+    coordinator._async_apply_values({"exterior": _exterior(LockStatus.LOCKED, OpenStatus.CLOSED)}, 1)
+    assert _lookout_lines(coordinator) == []  # the first reading is not a change
+    opened = _exterior(LockStatus.UNLOCKED, OpenStatus.OPEN)
+    coordinator._async_apply_values({"exterior": opened}, 2)
+    expected = [
+        "lookout change: exterior.central_lock.lock_status: LOCKED -> UNLOCKED",
+        "lookout change: exterior.doors.front_right.open_status: CLOSED -> OPEN",
+    ]
+    assert _lookout_lines(coordinator) == expected
+    coordinator._async_apply_values({"exterior": opened}, 3)  # the same again
+    # A part that is only now sent, but says nothing, is no change either.
+    silent = WindowsStatus(front_left=WindowStatus())
+    coordinator._async_apply_values({"exterior": _exterior(LockStatus.UNLOCKED, OpenStatus.OPEN, silent)}, 4)
+    assert _lookout_lines(coordinator) == expected
+
+
+@pytest.mark.asyncio
+async def test_a_door_change_found_by_a_poll_is_named_too(setup):
+    from polestar_api.models.exterior import LockStatus, OpenStatus
+
+    module, coordinator, _ = setup
+    coordinator.data = module.PolestarVehicleData(exterior=_exterior(LockStatus.LOCKED, OpenStatus.CLOSED))
+
+    async def fetch(*args, **kwargs):
+        return {"exterior": _exterior(LockStatus.LOCKED, OpenStatus.OPEN)}, 1
+
+    async def nothing(*args, **kwargs):
+        return None
+
+    coordinator._async_fetch_values = fetch
+    coordinator._unsupported_commands = set()
+    coordinator._restart_dead_streams = coordinator._maybe_reread_car_record = nothing
+    await coordinator._async_update_data()
+    assert _lookout_lines(coordinator) == ["lookout change: exterior.doors.front_right.open_status: CLOSED -> OPEN"]

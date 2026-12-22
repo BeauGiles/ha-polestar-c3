@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import time
+from collections import Counter
 from dataclasses import fields, is_dataclass
 from datetime import UTC, datetime
 from enum import Enum
@@ -150,14 +151,17 @@ def _rate_limit_diagnostics(limit: Any) -> dict[str, Any] | None:
 _MIN_SECONDS_FOR_RATE = 3600  # the startup burst (every read once) would make a shorter window look huge
 
 
-def _api_call_diagnostics() -> dict[str, Any]:
-    """Report gRPC call attempts per method since the library was loaded."""
-    total = sum(grpc_call.CALL_COUNTS.values())
-    elapsed = max(time.time() - grpc_call.CALL_COUNTS_SINCE, 1.0)
+def _api_call_diagnostics(baseline: tuple[Counter[str], float] | None = None) -> dict[str, Any]:
+    """Report call attempts per method since setup: the library counts from when it was loaded, which a reload
+    doesn't restart, so what it had counted when this entry was set up (``baseline``) is taken off."""
+    before, since = baseline or (Counter(), grpc_call.CALL_COUNTS_SINCE)
+    counts = grpc_call.CALL_COUNTS - before
+    total = sum(counts.values())
+    elapsed = max(time.time() - since, 1.0)
     out = {
         "total": total,
-        "per_method": dict(sorted(grpc_call.CALL_COUNTS.items())),
-        "since": datetime.fromtimestamp(grpc_call.CALL_COUNTS_SINCE, UTC).isoformat(),
+        "per_method": dict(sorted(counts.items())),
+        "since": datetime.fromtimestamp(since, UTC).isoformat(),
         "minutes_counted": round(elapsed / 60, 1),
     }
     if elapsed >= _MIN_SECONDS_FOR_RATE:
@@ -295,7 +299,7 @@ async def async_get_config_entry_diagnostics(
         "entry_data": async_redact_data(dict(entry.data), TO_REDACT),
         "entry_options": async_redact_data(dict(entry.options), TO_REDACT),
         "demo_mode": data["api"] is None,
-        "api_calls": _api_call_diagnostics(),
+        "api_calls": _api_call_diagnostics(data.get("api_calls_baseline")),
         "c3_discovery": _discovery_diagnostics(data["api"]),
         "vehicles": vehicles,
     }, secrets)
