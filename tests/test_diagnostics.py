@@ -178,3 +178,17 @@ def test_sections_empty_until_something_happens_are_left_out(monkeypatch):
         software: object = None
 
     assert diagnostics._sections_without_data(Data()) == ["dashboard"]
+
+
+def test_api_calls_count_from_setup_not_from_when_the_library_loaded(monkeypatch):
+    diagnostics = _load_diagnostics(monkeypatch)
+    now = time.time()
+    monkeypatch.setattr(grpc_call, "CALL_COUNTS", Counter({"/svc.A/Get": 500, "/svc.B/Get": 30, "/svc.C/Get": 7}))
+    monkeypatch.setattr(grpc_call, "CALL_COUNTS_SINCE", now - 10 * 86400)
+
+    # Reloaded 12 hours ago, when 480 and 7 had already been counted.
+    api_calls = diagnostics._api_call_diagnostics((Counter({"/svc.A/Get": 480, "/svc.C/Get": 7}), now - 43200))
+
+    assert api_calls["per_method"] == {"/svc.A/Get": 20, "/svc.B/Get": 30}
+    assert api_calls["total"] == 50
+    assert api_calls["per_day_rate"] == pytest.approx(100, rel=0.01)

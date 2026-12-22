@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import sys
+import time
 from pathlib import Path
 
 # The polestar_api library is vendored under vendor/ rather than installed
@@ -29,6 +30,7 @@ from .const import CONF_CLIMATE_TIMERS, CONF_DEMO, CONF_VIN, DOMAIN, PLATFORMS  
 from .coordinator import PolestarCoordinator  # noqa: E402
 from .demo import DemoVehicle  # noqa: E402
 from polestar_api import PolestarApi, Vehicle  # noqa: E402
+from polestar_api import grpc as grpc_call  # noqa: E402
 from polestar_api.exceptions import ApiError, AuthError  # noqa: E402
 from polestar_api.services.chronos import set_utc_offset_provider  # noqa: E402
 from .services import async_register_services  # noqa: E402
@@ -71,6 +73,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     if entry.data.get(CONF_DEMO):
         return await _async_setup_demo(hass, entry)
 
+    api_calls_baseline = (grpc_call.CALL_COUNTS.copy(), time.time())  # so diagnostics count from here
     email = entry.data[CONF_EMAIL]
     password = entry.data[CONF_PASSWORD]
     configured_vin = entry.data[CONF_VIN]
@@ -131,6 +134,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     hass.data[DOMAIN][entry.entry_id] = {
         "api": api,
         "coordinators": coordinators,
+        "api_calls_baseline": api_calls_baseline,
     }
 
     _async_remove_replaced_entities(hass, vehicle.vin)

@@ -5,7 +5,7 @@ from __future__ import annotations
 import html
 import re
 import time
-from dataclasses import replace
+from dataclasses import fields, is_dataclass, replace
 from datetime import UTC, datetime, time as dt_time, timedelta, tzinfo
 from enum import IntEnum
 from typing import Any
@@ -84,6 +84,20 @@ def charging_phases(battery: Any) -> int | None:
         return None
     phases = (getattr(battery, "_unknown", None) or {}).get(_BATTERY_PHASES_FIELD)
     return phases if phases in (1, 3) else None
+
+
+def status_changes(previous: Any, current: Any, path: str) -> list[str]:
+    """Every status that differs between two readings, each as ``path: OLD -> NEW``, for the diagnostics event history.
+    A part the car left out counts as unspecified."""
+    if is_dataclass(previous) or is_dataclass(current):
+        names = [f.name for f in fields(current if is_dataclass(current) else previous)]
+        return [
+            line
+            for name in names
+            for line in status_changes(getattr(previous, name, None), getattr(current, name, None), f"{path}.{name}")
+        ]
+    old, new = ("UNSPECIFIED" if v is None else str(getattr(v, "name", v)) for v in (previous, current))
+    return [f"{path}: {old} -> {new}"] if old != new else []
 
 
 def hold_charging(shown: Any, raw: Any, battery: Any) -> bool:
