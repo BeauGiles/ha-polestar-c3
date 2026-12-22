@@ -8,6 +8,10 @@ Dates are 2026.
 
 Updating needs nothing: no entity IDs change.
 
+### Added
+
+- **Charging current** has a `phases` attribute: 1 or 3 while charging on AC, otherwise empty. The current is per phase, so 6 A is about 1.4 kW on one phase and 4.3 kW on three. Worked out from one Polestar 2, so please say if it doesn't match your charger (see [TESTING.md](TESTING.md)).
+
 ### Fixed
 
 - Home Assistant no longer uses a full processor core for minutes at a time while the car is unplugged and in use or just parked, mostly in the 5 minutes after a trip. The charging error listener was checking over and over instead of waiting. This began on 29 November.

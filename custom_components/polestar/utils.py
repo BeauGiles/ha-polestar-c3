@@ -72,6 +72,20 @@ def charging_status(battery: Any) -> str | None:
 CHARGING_BLIP_HOLD_SECONDS = 15
 
 
+# C3 battery field 32. Its real name isn't known, so the library leaves it unmapped. A Polestar 2 (22 Dec 2026) sent 1 or 3 in step with its charging power, about 1.4 or 4.3 kW at the same 6 A, over 14 AC sessions;
+# 1 also while plugged in and idle, and 4 while unplugged or away from home (likely DC). Read here rather than mapped, so
+# diagnostics keep recording the raw value.
+_BATTERY_PHASES_FIELD = 32
+
+
+def charging_phases(battery: Any) -> int | None:
+    """How many AC phases the car is charging on, or None when it isn't charging or doesn't say."""
+    if battery is None or not getattr(battery, "is_charging", False):
+        return None
+    phases = (getattr(battery, "_unknown", None) or {}).get(_BATTERY_PHASES_FIELD)
+    return phases if phases in (1, 3) else None
+
+
 def hold_charging(shown: Any, raw: Any, battery: Any) -> bool:
     """Whether a change from what the sensor shows to the car's latest status waits out the hold."""
     connection = getattr(getattr(battery, "charger_connection_status", None), "name", None)

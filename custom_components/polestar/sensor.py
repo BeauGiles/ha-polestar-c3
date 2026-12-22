@@ -60,6 +60,7 @@ from .utils import (
     hold_charging,
     CHARGING_STATUS_OPTIONS,
     air_purification_attributes,
+    charging_phases,
     charging_status,
     connection_attributes,
     connection_text,
@@ -262,6 +263,7 @@ SENSORS: tuple[PolestarSensorDescription, ...] = (
         native_unit_of_measurement=UnitOfElectricCurrent.AMPERE,
         suggested_display_precision=0,
         value_fn=lambda d: d.battery.current_amps if d.battery else None,
+        attrs_fn=lambda d: {"phases": charging_phases(d.battery)},  # the current is per phase
     ),
     PolestarSensorDescription(
         key="charging_voltage",
