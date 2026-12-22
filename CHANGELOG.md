@@ -6,9 +6,9 @@ Dates are 2026.
 
 ## Unreleased
 
-### Fixed
+### Removed
 
-- `poll_active` in the diagnostics says whether the faster poll is in use. It said true whenever the car was charging, even though the car is polled at the idle rate while the battery stream works.
+- `poll_active` in the diagnostics. It said true whenever the car was charging, even while polling at the idle rate. `update_interval_seconds` gives the rate in use, and the event history shows each change.
 
 ## 0.7.3b5 (22 December)
 

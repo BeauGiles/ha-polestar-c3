@@ -239,8 +239,6 @@ def _coordinator_diagnostics(coordinator: PolestarCoordinator) -> dict[str, Any]
         ),
         "last_update_success": coordinator.last_update_success,
         "poll_count": coordinator._poll_count,
-        # Whether the faster poll is in use now (see the coordinator's _adapt_poll_interval).
-        "poll_active": coordinator.fast_poll_active(),
         # Seconds since each attr was last read by a poll (slow attrs and healthy streams are read less often).
         "seconds_since_poll_read": {
             attr: round(time.monotonic() - at)
