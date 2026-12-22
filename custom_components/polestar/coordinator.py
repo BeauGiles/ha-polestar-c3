@@ -84,6 +84,7 @@ from .utils import (
     local_utc_offset_minutes,
     poll_is_active,
     unreachable,
+    vin_tail,
 )
 
 if TYPE_CHECKING:
@@ -450,7 +451,7 @@ class PolestarCoordinator(DataUpdateCoordinator[PolestarVehicleData]):
         super().__init__(
             hass,
             _LOGGER,
-            name=f"Polestar {vehicle.vin}",
+            name=f"Polestar {vin_tail(vehicle.vin)}",
             update_interval=timedelta(
                 seconds=entry.options.get(CONF_UPDATE_INTERVAL, DEFAULT_UPDATE_INTERVAL)
             ),
@@ -484,6 +485,8 @@ class PolestarCoordinator(DataUpdateCoordinator[PolestarVehicleData]):
         self._awake_until = 0.0
         # Ends a parked resubscribe wait early (a command, activity, charging); see _resubscribe_pause.
         self._stream_wake = asyncio.Event()
+        # The charging error listener's own wake (see _wait_until_errors_matter).
+        self._errors_wake = asyncio.Event()
         self._last_command_at = 0.0
         # The last tailgate command: whether it asked to open, and the boot's open status when it was sent.
         self._tailgate_request: tuple[bool, OpenStatus | None] | None = None
@@ -502,7 +505,7 @@ class PolestarCoordinator(DataUpdateCoordinator[PolestarVehicleData]):
         # others are capability names that entities use to say they need the feature.
         for flag, names in _CAPABILITY_FETCHES:
             if getattr(vehicle, flag, None) is False:
-                _LOGGER.info("Vehicle %s does not support %s", vehicle.vin, ", ".join(names))
+                _LOGGER.info("Vehicle %s does not support %s", vin_tail(vehicle.vin), ", ".join(names))
                 self._unsupported_fetches.update(names)
         # Timer slots: as many as the car record allows (up to eight), three when it doesn't say (as before it
         # was read; Volvo C3 does the same). A car with no timers gets none of it, option or not, and isn't asked.
@@ -528,6 +531,8 @@ class PolestarCoordinator(DataUpdateCoordinator[PolestarVehicleData]):
         self._early_stop_at: float | None = None
         self._last_started_values: dict[str, Any] = {}
         self._stream_last_data: dict[str, float] = {}
+        # When each stream's open subscription started; a stream that is held or waiting to resubscribe isn't in it.
+        self._stream_open_since: dict[str, float] = {}
         self._poll_count: int = 0
         # Polls, post-command refreshes and streams all write here concurrently;
         # a fetch claims a generation before it starts so a slow one can't land
@@ -580,7 +585,7 @@ class PolestarCoordinator(DataUpdateCoordinator[PolestarVehicleData]):
 
     def _report_command_failure(self, method: str, reason: str) -> None:
         """Warn, notify and let entities revert after a command the car did not complete."""
-        _LOGGER.warning("Polestar %s command for %s failed: %s", method, self.vehicle.vin, reason)
+        _LOGGER.warning("Polestar %s command for %s failed: %s", method, vin_tail(self.vehicle.vin), reason)
         persistent_notification.async_create(
             self.hass,
             f"The {method} command was accepted but the car did not complete it: {reason}.",
@@ -610,7 +615,7 @@ class PolestarCoordinator(DataUpdateCoordinator[PolestarVehicleData]):
             if self._tailgate_moved(want_open, before):
                 _LOGGER.debug(
                     "Polestar TailgateControl for %s came back failed (%s), but the boot %s",
-                    self.vehicle.vin,
+                    vin_tail(self.vehicle.vin),
                     reason,
                     "opened" if want_open else "closed",
                 )
@@ -727,12 +732,12 @@ class PolestarCoordinator(DataUpdateCoordinator[PolestarVehicleData]):
         reason = self.command_guard.skip_reason(key)
         if reason is None:
             return False
-        _LOGGER.info("%s for %s not sent: %s", _command_name(error_message), self.vehicle.vin, reason)
+        _LOGGER.info("%s for %s not sent: %s", _command_name(error_message), vin_tail(self.vehicle.vin), reason)
         return True
 
     def skip_in_state(self, error_message: str, state: str) -> Any:
         """Log a command not sent because the car is already in the state it asks for; returns COMMAND_SKIPPED."""
-        _LOGGER.info("%s for %s not sent: the car is already %s", _command_name(error_message), self.vehicle.vin, state)
+        _LOGGER.info("%s for %s not sent: the car is already %s", _command_name(error_message), vin_tail(self.vehicle.vin), state)
         return COMMAND_SKIPPED
 
     async def _async_run_command(
@@ -870,7 +875,7 @@ class PolestarCoordinator(DataUpdateCoordinator[PolestarVehicleData]):
                 continue
             if isinstance(result, BaseException):
                 if self._fetch_is_unsupported(attr, result):
-                    _LOGGER.info("%s is not supported by vehicle %s; it will not be polled", attr, self.vehicle.vin)
+                    _LOGGER.info("%s is not supported by vehicle %s; it will not be polled", attr, vin_tail(self.vehicle.vin))
                     self._unsupported_fetches.add(attr)
                     # Clear rather than carry the last good value forward: an
                     # endpoint the backend has withdrawn would otherwise pin
@@ -882,20 +887,20 @@ class PolestarCoordinator(DataUpdateCoordinator[PolestarVehicleData]):
                     self._failing_fetches.add(attr)
                     _LOGGER.warning(
                         "Fetching %s for %s failed (%s: %s); keeping the last value until it recovers",
-                        attr, self.vehicle.vin, type(result).__name__, result or "no detail",
+                        attr, vin_tail(self.vehicle.vin), type(result).__name__, result or "no detail",
                     )
                 else:
-                    _LOGGER.debug("Failed to fetch %s for %s: %s", attr, self.vehicle.vin, result)
+                    _LOGGER.debug("Failed to fetch %s for %s: %s", attr, vin_tail(self.vehicle.vin), result)
                 values[attr] = getattr(previous, attr)
                 continue
 
             self._invalid_argument_counts.pop(attr, None)
             if attr in self._failing_fetches:
                 self._failing_fetches.discard(attr)
-                _LOGGER.info("Fetching %s for %s recovered", attr, self.vehicle.vin)
+                _LOGGER.info("Fetching %s for %s recovered", attr, vin_tail(self.vehicle.vin))
             if attr in self._unsupported_fetches:
                 self._unsupported_fetches.discard(attr)
-                _LOGGER.info("Fetch %s is supported again for %s", attr, self.vehicle.vin)
+                _LOGGER.info("Fetch %s is supported again for %s", attr, vin_tail(self.vehicle.vin))
 
             if result is None or (isinstance(result, (list, tuple, dict)) and not result):
                 self._empty_fetches.add(attr)
@@ -1013,7 +1018,7 @@ class PolestarCoordinator(DataUpdateCoordinator[PolestarVehicleData]):
             try:
                 await self.async_request_attrs_refresh("parked_location")
             except Exception as err:  # noqa: BLE001 - a follow-up read must never raise into the event loop
-                _LOGGER.debug("Post-trip parked location read failed for %s: %s", self.vehicle.vin, err)
+                _LOGGER.debug("Post-trip parked location read failed for %s: %s", vin_tail(self.vehicle.vin), err)
 
     def _stream_delivering(self, attr: str) -> bool:
         """A live stream for this attr is running and has delivered at least once."""
@@ -1385,13 +1390,13 @@ class PolestarCoordinator(DataUpdateCoordinator[PolestarVehicleData]):
         positions in ``line``."""
         text = line % args if args else line
         if not keep:
-            _LOGGER.debug("%s: %s", getattr(getattr(self, "vehicle", None), "vin", "?"), text)
+            _LOGGER.debug("%s: %s", vin_tail(getattr(getattr(self, "vehicle", None), "vin", None)), text)
             return
         history = self.__dict__.get("events")
         if history is None:
             history = self.events = EventHistory()
         history.add(text)
-        _LOGGER.debug("%s: %s", getattr(getattr(self, "vehicle", None), "vin", "?"), text)
+        _LOGGER.debug("%s: %s", vin_tail(getattr(getattr(self, "vehicle", None), "vin", None)), text)
 
     @staticmethod
     def _describe_availability(availability: Any) -> str:
@@ -1416,6 +1421,8 @@ class PolestarCoordinator(DataUpdateCoordinator[PolestarVehicleData]):
         self._wake_streams("command")
 
     def _wake_streams(self, reason: str = "other") -> None:
+        if (errors_wake := self.__dict__.get("_errors_wake")) is not None:
+            errors_wake.set()
         wake = self.__dict__.get("_stream_wake")
         if wake is None:
             return
@@ -1498,7 +1505,9 @@ class PolestarCoordinator(DataUpdateCoordinator[PolestarVehicleData]):
                 wake = self._stream_wake = asyncio.Event()
             wake.clear()  # while driving every stream resubscribes at once, so no parked wait is cut short here
             try:
-                await self._wait_for_wake(wake, _DRIVING_RECHECK_SECONDS)
+                # Not _wait_for_wake: nearly every reading while driving ends this wait, and the stream is held, not
+                # parked, so it isn't a wake to count or log.
+                await asyncio.wait_for(wake.wait(), timeout=_DRIVING_RECHECK_SECONDS)
             except TimeoutError:
                 pass
             await asyncio.sleep(0)
@@ -1540,15 +1549,21 @@ class PolestarCoordinator(DataUpdateCoordinator[PolestarVehicleData]):
         return self._plugged_in()
 
     async def _wait_until_errors_matter(self) -> None:
-        while not self._errors_matter():
-            wake = self.__dict__.get("_stream_wake")
-            if wake is None:
-                wake = self._stream_wake = asyncio.Event()
+        """Wait until charging errors matter, re-checked on every wake and every _ERRORS_RECHECK_SECONDS.
+
+        It has its own event, cleared before each wait. The streams' shared one stays set until a stream next
+        resubscribes, up to 2 minutes, and waiting on an event that is already set returns at once: until 0.7.3b4 this
+        loop then kept a processor core busy, mostly in the 5 minutes after a trip.
+        """
+        wake = self.__dict__.setdefault("_errors_wake", asyncio.Event())
+        while True:
+            wake.clear()  # before the check, so a wake after it isn't lost
+            if self._errors_matter():
+                return
             try:
                 await asyncio.wait_for(wake.wait(), timeout=_ERRORS_RECHECK_SECONDS)
             except TimeoutError:
                 pass
-            await asyncio.sleep(0)
 
     async def _resubscribe_pause(self, wait: float, attr: str = "") -> None:
         """Wait before resubscribing a stream the server closed: ``wait`` while something is happening; while
@@ -1601,13 +1616,19 @@ class PolestarCoordinator(DataUpdateCoordinator[PolestarVehicleData]):
             task = self._stream_tasks.get(attr)
             if task is not None and not task.done():
                 last_data = self._stream_last_data.get(attr)
+                open_since = self.__dict__.get("_stream_open_since", {}).get(attr)
+                # Held while driving or waiting to resubscribe: nothing is open, so silence is expected.
+                if open_since is None:
+                    continue
                 # A task that has never yielded may just be a slow first message;
                 # only resubscribe when a previously working stream went quiet.
-                if attr in _QUIET_STREAMS or stale_after is None or last_data is None or now - last_data < stale_after:
+                if attr in _QUIET_STREAMS or stale_after is None or last_data is None:
+                    continue
+                if now - max(last_data, open_since) < stale_after:  # a stream just reopened gets its own time
                     continue
                 _LOGGER.warning(
                     "Live %s stream for %s delivered nothing for %.0fs, resubscribing",
-                    attr, self.vehicle.vin, now - last_data,
+                    attr, vin_tail(self.vehicle.vin), now - last_data,
                 )
                 task.cancel()
                 await asyncio.gather(task, return_exceptions=True)
@@ -1653,6 +1674,8 @@ class PolestarCoordinator(DataUpdateCoordinator[PolestarVehicleData]):
                 await self._wait_until_errors_matter()
             subscribed_at = time.monotonic()
             self._event("%s stream: subscribing", attr, keep=self._stream_log().opened(attr))
+            open_since = self.__dict__.setdefault("_stream_open_since", {})
+            open_since[attr] = subscribed_at
             try:
                 received = False
                 in_this_subscription = 0
@@ -1684,6 +1707,7 @@ class PolestarCoordinator(DataUpdateCoordinator[PolestarVehicleData]):
                                     if in_this_subscription >= 2 else "current state changed", keep=changed)
                     if changed and not (attr == "climate" and _only_countdown_changed(current.climate, merged_value)):
                         self._note_activity(attr)
+                open_since.pop(attr, None)  # closed; the waits below aren't silence
                 self.__dict__.setdefault("stream_last_session", {})[attr] = time.monotonic() - subscribed_at
                 self.__dict__.setdefault("stream_subscriptions", {})[attr] = (
                     self.__dict__.get("stream_subscriptions", {}).get(attr, 0) + 1
@@ -1716,11 +1740,14 @@ class PolestarCoordinator(DataUpdateCoordinator[PolestarVehicleData]):
                     return
                 await asyncio.sleep(delay)
             except asyncio.CancelledError:
+                open_since.pop(attr, None)
                 raise
             except (AuthError, TokenExpiredError) as err:
-                _LOGGER.warning("Live %s stream auth failure for %s: %s", attr, self.vehicle.vin, err)
+                open_since.pop(attr, None)
+                _LOGGER.warning("Live %s stream auth failure for %s: %s", attr, vin_tail(self.vehicle.vin), err)
                 await asyncio.sleep(STREAM_RETRY_DELAY)
             except GRPCError as err:
+                open_since.pop(attr, None)
                 if err.status == GrpcStatus.UNIMPLEMENTED:
                     self._event("%s stream: not supported, stopping", attr)
                     self._unsupported_streams.add(attr)
@@ -1731,6 +1758,7 @@ class PolestarCoordinator(DataUpdateCoordinator[PolestarVehicleData]):
                     return
                 await asyncio.sleep(delay)
             except Exception as err:  # noqa: BLE001
+                open_since.pop(attr, None)
                 consecutive_failures += 1
                 delay = self._stream_retry_delay(attr, consecutive_failures, err)
                 if delay is None:
@@ -1747,12 +1775,12 @@ class PolestarCoordinator(DataUpdateCoordinator[PolestarVehicleData]):
                 "Live %s stream for %s failed %d times in a row, giving up — "
                 "data will still update via polling. "
                 "Reload the integration to restart streams",
-                attr, self.vehicle.vin, failures,
+                attr, vin_tail(self.vehicle.vin), failures,
             )
             return None
         delay = min(STREAM_RETRY_DELAY * (2 ** (failures - 1)), 600)
         _LOGGER.debug("Live %s stream failed for %s (attempt %d): %s — retrying in %ds",
-                       attr, self.vehicle.vin, failures, err, delay)
+                       attr, vin_tail(self.vehicle.vin), failures, err, delay)
         return delay
 
     @staticmethod
@@ -1803,7 +1831,7 @@ class PolestarCoordinator(DataUpdateCoordinator[PolestarVehicleData]):
             except Exception as err:  # noqa: BLE001
                 _LOGGER.debug(
                     "Delayed refresh failed after command for %s (%s): %s",
-                    self.vehicle.vin,
+                    vin_tail(self.vehicle.vin),
                     ",".join(refresh_attrs) if refresh_attrs else "full",
                     err,
                 )
@@ -1972,7 +2000,7 @@ class PolestarCoordinator(DataUpdateCoordinator[PolestarVehicleData]):
             return False
         self._early_stop_at = None
         _LOGGER.info(
-            "Polestar %s started climate after it was asked to stop; sending the stop again", self.vehicle.vin
+            "Polestar %s started climate after it was asked to stop; sending the stop again", vin_tail(self.vehicle.vin)
         )
         self._schedule_resend_stop()
         return True
@@ -1986,7 +2014,7 @@ class PolestarCoordinator(DataUpdateCoordinator[PolestarVehicleData]):
         try:
             await self.async_stop_climate(repeat_ok=True)
         except Exception as err:  # noqa: BLE001
-            _LOGGER.warning("Polestar %s: sending the climate stop again failed: %s", self.vehicle.vin, err)
+            _LOGGER.warning("Polestar %s: sending the climate stop again failed: %s", vin_tail(self.vehicle.vin), err)
         # The re-send itself is not early: don't watch for it again.
         self._early_stop_at = None
 

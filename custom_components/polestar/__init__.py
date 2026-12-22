@@ -34,7 +34,7 @@ from polestar_api.services.chronos import set_utc_offset_provider  # noqa: E402
 from .services import async_register_services  # noqa: E402
 from .unsupported_store import UnsupportedStore
 from .token_store import HassTokenStore  # noqa: E402
-from .utils import entry_title, local_utc_offset_minutes  # noqa: E402
+from .utils import entry_title, local_utc_offset_minutes, vin_tail  # noqa: E402
 
 _LOGGER = logging.getLogger(__name__)
 STATIC_DIR = Path(__file__).parent / "static"
@@ -103,9 +103,9 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         # Guest / linked accounts don't appear in the VDMS vehicle list.
         # Create a Vehicle directly — gRPC access is validated at runtime.
         _LOGGER.info(
-            "VIN %s not in VDMS vehicle list (guest/linked account), "
+            "Car %s not in VDMS vehicle list (guest/linked account), "
             "creating vehicle directly",
-            configured_vin,
+            vin_tail(configured_vin),
         )
         vehicle = Vehicle(vin=configured_vin, connection=api._connection)
         # The list lookup skipped this car, so fetch the plate, build week and activation here.

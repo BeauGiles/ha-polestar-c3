@@ -22,6 +22,11 @@ from polestar_api.models.parking_climate_timer import ParkingClimateTimer
 _EXCLUDED_ENUM_NAMES = {"UNSPECIFIED", "UNDEFINED", "UNKNOWN"}
 
 
+def vin_tail(vin: Any) -> str:
+    """The last 6 characters of the VIN, for logs: enough to tell two cars apart, and already in the device name."""
+    return str(vin or "?")[-6:]
+
+
 def enum_name(value: IntEnum | None, *, allow_unspecified: bool = False) -> str | None:
     """Convert an enum value to a Home Assistant friendly option."""
     if value is None:
