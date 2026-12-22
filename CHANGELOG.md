@@ -6,6 +6,8 @@ Dates are 2026.
 
 ## Unreleased
 
+## 0.7.3b5 (22 December)
+
 Updating needs nothing: no entity IDs change.
 
 ### Added
