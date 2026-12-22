@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+from types import SimpleNamespace
 
 import pytest
 
@@ -387,3 +388,112 @@ async def test_a_push_that_changes_nothing_is_counted_but_not_in_the_history(mon
     assert "precleaning stream: pushed a change" in lines
     assert not any("no change" in line for line in lines)
     assert coordinator.stream_counts["precleaning"] == {"readings": 3, "pushed_updates": 2}
+
+
+def test_the_charging_error_listener_waits_quietly_while_the_streams_wake_stays_set(monkeypatch):
+    # 22 December: the streams' wake stays set until one of them reconnects, and the listener spun on it, keeping a
+    # processor core busy after every trip.
+    module, _ = _load(monkeypatch, FakeRegistry())
+    coordinator = _push_coordinator(module)
+    checks = []
+    matters = [False]
+
+    def errors_matter():
+        checks.append(1)
+        return matters[0]
+
+    coordinator._errors_matter = errors_matter
+
+    async def scenario():
+        coordinator._stream_wake = asyncio.Event()
+        coordinator._wake_streams("before it listens")
+        listener = asyncio.create_task(coordinator._wait_until_errors_matter())
+        await asyncio.sleep(0)
+        coordinator._wake_streams("trip just ended")
+        await asyncio.sleep(0.05)
+        assert coordinator._stream_wake.is_set()
+        assert len(checks) <= 3
+        assert not listener.done()
+        matters[0] = True
+        coordinator._wake_streams("plugged in")
+        await asyncio.wait_for(listener, 1)  # still wakes at once
+
+    asyncio.run(scenario())
+
+
+def test_readings_while_driving_are_not_counted_as_wakes(monkeypatch):
+    module, _ = _load(monkeypatch, FakeRegistry())
+    coordinator = _push_coordinator(module)
+    driving = [True]
+    coordinator._driving = lambda: driving[0]
+
+    async def scenario():
+        coordinator._stream_wake = asyncio.Event()
+        held = asyncio.create_task(coordinator._wait_until_trip_ends())
+        for _ in range(3):
+            await asyncio.sleep(0.01)
+            coordinator._wake_streams("a reading while driving")
+        assert not held.done()
+        driving[0] = False
+        await asyncio.sleep(0.01)
+        coordinator._wake_streams("trip just ended")
+        await asyncio.wait_for(held, 1)  # the trip ending still releases it at once
+
+    asyncio.run(scenario())
+    assert coordinator.stream_pacing()["wakes"] == {}
+
+
+def _streaming_coordinator(monkeypatch, vehicle):
+    module, _ = _load(monkeypatch, FakeRegistry())
+    coordinator = _coordinator(module, vehicle)
+    coordinator.data = None
+    coordinator._idle_interval = 600
+    coordinator._unsupported_streams = set()
+    coordinator._STREAMS = {"odometer": "stream_odometer"}
+    return module, coordinator
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("open_for", "restarted"),
+    [(None, False), (5, False), (2000, True)],
+    ids=["held while driving", "just reopened after a long hold", "open but silent"],
+)
+async def test_only_an_open_stream_that_went_silent_is_restarted(monkeypatch, caplog, open_for, restarted):
+    # 22 December: streams held during a drive of over 30 minutes were restarted, with a warning, on every poll.
+    import time
+
+    vehicle = FakeVehicle({})
+    vehicle.vin = "YSMTEST0000000001"
+    module, coordinator = _streaming_coordinator(monkeypatch, vehicle)
+    now = time.monotonic()
+    task = asyncio.create_task(asyncio.sleep(60))
+    coordinator._stream_tasks = {"odometer": task}
+    coordinator._stream_last_data = {"odometer": now - 2000}
+    coordinator._stream_open_since = {} if open_for is None else {"odometer": now - open_for}
+    await coordinator._restart_dead_streams()
+    assert task.cancelled() is restarted
+    assert ("delivered nothing" in caplog.text) is restarted
+    assert "YSMTEST0000000001" not in caplog.text  # logs name the car by the last 6 characters
+    task.cancel()
+
+
+@pytest.mark.asyncio
+async def test_a_stream_counts_as_open_only_while_subscribed(monkeypatch):
+    _, coordinator = _streaming_coordinator(monkeypatch, FakeVehicle({}))
+    coordinator._async_apply_values = lambda values, generation: False
+    seen = []
+
+    async def stream():
+        seen.append("odometer" in coordinator._stream_open_since)
+        yield SimpleNamespace(odometer_meters=1)
+
+    async def pause(wait, attr=""):
+        seen.append("odometer" in coordinator._stream_open_since)
+        raise asyncio.CancelledError
+
+    coordinator._resubscribe_pause = pause
+    coordinator.data = SimpleNamespace(odometer=None)
+    with pytest.raises(asyncio.CancelledError):
+        await coordinator._async_run_stream("odometer", stream)
+    assert seen == [True, False]

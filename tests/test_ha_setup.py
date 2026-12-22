@@ -154,6 +154,7 @@ def _load_component(monkeypatch):
         monkeypatch,
         f"{package_name}.utils",
         local_utc_offset_minutes=lambda: 660,
+        vin_tail=lambda vin: vin[-6:],
         entry_title=lambda model, year, vin: f"{model or 'Polestar'} {year}" if year else f"{model or 'Polestar'} {vin}",
     )
     _stub_module(

@@ -6,6 +6,15 @@ Dates are 2026.
 
 ## Unreleased
 
+Updating needs nothing: no entity IDs change.
+
+### Fixed
+
+- Home Assistant no longer uses a full processor core for minutes at a time while the car is unplugged and in use or just parked, mostly in the 5 minutes after a trip. The charging error listener was checking over and over instead of waiting. This began on 29 November.
+- Drives of over 30 minutes no longer restart the odometer, climate and air purification streams, with a warning in the log each time. They are held on purpose until the trip ends.
+- `wakes` in the diagnostics, and the matching event history lines, no longer count every reading during a drive. The streams held until the trip ends were counted as waiting.
+- Logs name the car by the last 6 characters of its VIN, as its device name does, instead of the whole VIN.
+
 ## 0.7.3b4 (21 December)
 
 Updating needs nothing: no entity IDs change.
