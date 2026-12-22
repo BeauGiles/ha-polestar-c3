@@ -139,12 +139,24 @@ def test_refresh_button_reads_everything_and_the_car_record(setup):
 def test_charging_needs_the_fast_poll_only_without_a_battery_stream(setup):
     module, coordinator, _ = setup
     data = module.PolestarVehicleData(battery=SimpleNamespace(is_charging=True))
+    coordinator.data = data
     coordinator._adapt_poll_interval(data)
     assert coordinator.update_interval.total_seconds() == 120
+    assert coordinator.fast_poll_active() is True
     coordinator._streamed_attrs = {"battery"}
     coordinator._stream_tasks = {"battery": _running_task()}
     coordinator._adapt_poll_interval(data)
     assert coordinator.update_interval.total_seconds() == 600
+    assert coordinator.fast_poll_active() is False  # still charging, but polled at the idle rate
+
+
+def test_the_fast_poll_is_not_reported_during_a_rate_limit_pause(setup):
+    module, coordinator, _ = setup
+    data = module.PolestarVehicleData(battery=SimpleNamespace(is_charging=True))
+    coordinator._adapt_poll_interval(data)
+    assert coordinator.fast_poll_active() is True
+    coordinator.update_interval = timedelta(seconds=600)  # as _async_update_data sets it while paused
+    assert coordinator.fast_poll_active() is False
 
 
 def test_an_unreachable_car_is_polled_less_after_an_hour(setup):
