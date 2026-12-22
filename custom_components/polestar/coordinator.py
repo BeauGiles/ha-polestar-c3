@@ -464,7 +464,6 @@ class PolestarCoordinator(DataUpdateCoordinator[PolestarVehicleData]):
         self._active_interval = min(
             float(entry.options.get(CONF_ACTIVE_INTERVAL, DEFAULT_ACTIVE_INTERVAL)), self._idle_interval
         )
-        self._fast_poll = False  # which of the two _adapt_poll_interval last chose
         # Live updates off: no streams, polling only (the active and idle intervals still apply).
         self._live_updates = bool(entry.options.get(CONF_LIVE_UPDATES, True))
         # Settings check interval: charge and timer settings while parked and unplugged.
@@ -1145,14 +1144,6 @@ class PolestarCoordinator(DataUpdateCoordinator[PolestarVehicleData]):
         if load is not None:
             await load()  # keeps the previous values when the read fails
 
-    def fast_poll_active(self) -> bool:
-        """For diagnostics: is the faster poll in use right now?
-
-        False while charging with a working battery stream, and during a "too many requests" pause.
-        """
-        interval = self.update_interval
-        return self._fast_poll and interval is not None and interval.total_seconds() <= self._active_interval
-
     def _adapt_poll_interval(self, data: PolestarVehicleData | None) -> bool:
         """Poll faster while charging, driving or the climate runs, and for 5 minutes after a trip.
 
@@ -1188,7 +1179,6 @@ class PolestarCoordinator(DataUpdateCoordinator[PolestarVehicleData]):
         # A working battery stream pushes the charge level, so charging alone doesn't need the faster poll.
         battery_streamed = self._stream_delivering("battery") if hasattr(self, "_streamed_attrs") else False
         active = poll_is_active(data, charging_counts=not battery_streamed) or now < self._post_trip_until
-        self._fast_poll = active
         if unreachable(availability):
             self._unreachable_since = getattr(self, "_unreachable_since", None) or now
         else:
