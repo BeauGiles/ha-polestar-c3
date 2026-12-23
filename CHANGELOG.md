@@ -6,6 +6,10 @@ Dates are 2026.
 
 ## Unreleased
 
+## 0.7.3b7 (23 December)
+
+Updating needs nothing: no entity IDs change.
+
 ### Fixed
 
 - Changing the account with **Reconfigure** uses the new account. The old account's saved sign-in was kept and used instead.
