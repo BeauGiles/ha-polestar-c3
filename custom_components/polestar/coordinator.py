@@ -263,6 +263,23 @@ _INVOCATION_RESULTS = {
 }
 
 
+# The Last command names (see _command_name) each invocation method is sent under.
+_INVOCATION_COMMANDS: dict[str, tuple[str, ...]] = {
+    "Lock": ("Lock", "Lock with reduced alarm"),
+    "Unlock": ("Unlock", "Unlock trunk"),
+    "HonkFlash": ("Flash lights", "Horn", "Lights and horn"),
+    "WindowControl": ("Open windows", "Close windows"),
+    "TailgateControl": ("Open tailgate", "Close tailgate"),
+    "ClimatizationStart": ("Start climate",),
+    "ClimatizationStop": ("Stop climate",),
+    "PreCleaning": ("Start air purification", "Stop air purification"),
+}
+_CHARGE_TIMER_NOT_READ = (
+    "The charging schedule hasn't been read from the car yet. Nothing was sent. Try again shortly, or give both "
+    "times in the Set charging schedule action."
+)
+
+
 def _command_name(error_message: str) -> str:
     """"Unlock command failed" -> "Unlock"."""
     for suffix in (" command failed", " failed"):
@@ -586,6 +603,9 @@ class PolestarCoordinator(DataUpdateCoordinator[PolestarVehicleData]):
 
     def _report_command_failure(self, method: str, reason: str) -> None:
         """Warn, notify and let entities revert after a command the car did not complete."""
+        last = getattr(getattr(self, "data", None), "last_command", None)
+        if last is not None and last.result != "failed" and last.command in _INVOCATION_COMMANDS.get(method, ()):
+            self._record_command(last.command, "failed", reason)  # still the last command, shown as sent until now
         _LOGGER.warning("Polestar %s command for %s failed: %s", method, vin_tail(self.vehicle.vin), reason)
         persistent_notification.async_create(
             self.hass,
@@ -1761,6 +1781,14 @@ class PolestarCoordinator(DataUpdateCoordinator[PolestarVehicleData]):
                     self._event("%s stream: not supported, stopping", attr)
                     self._unsupported_streams.add(attr)
                     return
+                if err.status == GrpcStatus.RESOURCE_EXHAUSTED:
+                    # "Too many requests": pause everything, and don't count it towards giving up on the stream.
+                    self._rate_limit().hit()
+                    self._stream_log().failed(attr)
+                    pause = max(self._rate_limit().remaining(), STREAM_RETRY_DELAY)
+                    self._event("%s stream: too many requests, waiting %.0f s", attr, pause)
+                    await asyncio.sleep(pause)
+                    continue
                 consecutive_failures += 1
                 delay = self._stream_retry_delay(attr, consecutive_failures, err)
                 if delay is None:
@@ -1880,8 +1908,13 @@ class PolestarCoordinator(DataUpdateCoordinator[PolestarVehicleData]):
         self.command_guard.start(key)
         worked = False
         try:
-            response = await self.vehicle.start_climate(**values)
-            self._check_command(response, "Start climate command failed")
+            response = await self._async_run_command(
+                lambda: self.vehicle.start_climate(**values),
+                error_message="Start climate command failed",
+                timeout=30,
+                capability=None,
+                require_online=True,
+            )
             worked = True
         finally:
             self.command_guard.finish(key, worked)
@@ -1957,8 +1990,13 @@ class PolestarCoordinator(DataUpdateCoordinator[PolestarVehicleData]):
         self.command_guard.start(key)
         worked = False
         try:
-            response = await self.vehicle.stop_climate()
-            self._check_command(response, "Stop climate command failed")
+            response = await self._async_run_command(
+                self.vehicle.stop_climate,
+                error_message="Stop climate command failed",
+                timeout=30,
+                capability=None,
+                require_online=True,
+            )
             worked = True
         finally:
             self.command_guard.finish(key, worked)
@@ -2219,7 +2257,10 @@ class PolestarCoordinator(DataUpdateCoordinator[PolestarVehicleData]):
         stop: dt_time | None = None,
         activated: bool | None = None,
     ) -> ChargeTimerResponse:
-        """Set the global charge timer while preserving unspecified fields."""
+        """Set the global charge timer while preserving unspecified fields.
+
+        The command carries the whole schedule, so until the car's own has been read both times must be given.
+        """
         def _daily(t: dt_time) -> DailyTime:
             return DailyTime(
                 hour=t.hour,
@@ -2227,17 +2268,24 @@ class PolestarCoordinator(DataUpdateCoordinator[PolestarVehicleData]):
                 time_zone=TimeZoneOffset(offset_minutes=local_utc_offset_minutes()),
             )
 
-        current_timer = BatteryChargeTimer()
-        if self.data and self.data.charge_timer and self.data.charge_timer.timer:
-            current_timer = self.data.charge_timer.timer
+        current_timer = self.data.charge_timer.timer if self.data and self.data.charge_timer else None
+        if current_timer is None:
+            if start is None or stop is None:
+                raise HomeAssistantError(_CHARGE_TIMER_NOT_READ)
+            current_timer = BatteryChargeTimer(activated=True)
 
         timer = BatteryChargeTimer(
             start=current_timer.start if start is None else _daily(start),
             stop=current_timer.stop if stop is None else _daily(stop),
             activated=current_timer.activated if activated is None else activated,
         )
-        response = await self.vehicle.set_charge_timer(timer)
-        self._check_command(response, "Set charge timer command failed")
+        response = await self._async_run_command(
+            lambda: self.vehicle.set_charge_timer(timer),
+            error_message="Set charge timer command failed",
+            timeout=30,
+            capability=None,
+            require_online=True,
+        )
         self._schedule_background_refresh("charge_timer")
         return response
 

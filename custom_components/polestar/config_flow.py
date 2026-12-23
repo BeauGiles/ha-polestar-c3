@@ -14,6 +14,8 @@ from polestar_api import PolestarApi, Vehicle
 from polestar_api.auth import MemoryTokenStore
 from polestar_api.exceptions import AuthError, MfaRequiredError
 
+from .token_store import HassTokenStore
+from .unsupported_store import UnsupportedStore
 from .utils import entry_title
 from .vin_access import car_is_refused, is_valid_vin
 from .const import (
@@ -383,6 +385,10 @@ class PolestarConfigFlow(ConfigFlow, domain=DOMAIN):
             password = user_input[CONF_PASSWORD]
             error = await self._async_check_car(email, password, entry.data[CONF_VIN])
             if error is None:
+                if email != entry.data.get(CONF_EMAIL):
+                    # The saved tokens, and what the car was found not to support, belong to the old account.
+                    await HassTokenStore(self.hass, entry.entry_id).remove()
+                    await UnsupportedStore(self.hass, entry.entry_id).remove()
                 return self.async_update_reload_and_abort(
                     entry,
                     data_updates={CONF_EMAIL: email, CONF_PASSWORD: password},
