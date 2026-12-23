@@ -1142,13 +1142,13 @@ class PolestarLocationAddress(PolestarEntity, SensorEntity):
 
     _attr_translation_key = "location_address"
     _attr_icon = "mdi:map-marker"
-    _MIN_SECONDS_BETWEEN_LOOKUPS = 60  # Nominatim asks for at most one request a second; a moving car changes often
+    _MIN_SECONDS_BETWEEN_LOOKUPS = 60  # Nominatim asks for few requests: failed lookups count too
 
     def __init__(self, coordinator) -> None:
         super().__init__(coordinator)
         self._attr_unique_id = f"{self._vehicle.vin}_location_address"
         self._last_key: tuple[float, float] | None = None
-        self._last_lookup = 0.0
+        self._last_lookup: float | None = None
         self._cached: str | None = None
         self._cached_attrs: dict[str, Any] = {}
 
@@ -1204,7 +1204,7 @@ class PolestarLocationAddress(PolestarEntity, SensorEntity):
             self.async_write_ha_state()
             return
         now = time.monotonic()
-        if self._cached is not None and now - self._last_lookup < self._MIN_SECONDS_BETWEEN_LOOKUPS:
+        if self._last_lookup is not None and now - self._last_lookup < self._MIN_SECONDS_BETWEEN_LOOKUPS:
             return
         self._last_lookup = now
         params = {"format": "jsonv2", "lat": f"{lat:.6f}", "lon": f"{lon:.6f}", "zoom": "18", "addressdetails": "1"}

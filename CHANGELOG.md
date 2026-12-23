@@ -6,6 +6,15 @@ Dates are 2026.
 
 ## Unreleased
 
+### Fixed
+
+- Changing the account with **Reconfigure** uses the new account. The old account's saved sign-in was kept and used instead.
+- Starting and stopping the climate, and changing the charging schedule, are refused while the car can't take commands, time out after 30 seconds, and show as `failed` in **Last command** when they fail. The other commands already did this.
+- **Last command** changes to `failed` when the car reports later that it didn't complete a command. It kept showing `sent`.
+- Changing the charging schedule before it has been read from the car is refused. It used to send midnight for the times it didn't know, replacing the car's own. The Set charging schedule action still works then if you give both times.
+- A live stream that gets "too many requests" waits out the pause (5 minutes or more, for polling too) and doesn't count it towards giving up. It used to retry after 30 seconds and stop after 10 attempts.
+- **Address** is looked up at most once a minute, including when a lookup fails. While the address service was refusing requests it was asked again at every update.
+
 ## 0.7.3b6 (23 December)
 
 Updating needs nothing: no entity IDs change.
