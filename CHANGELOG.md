@@ -6,6 +6,11 @@ Dates are 2026.
 
 ## Unreleased
 
+### Changed
+
+- The climate [Live Activity](docs/live-activities.md) example shows the target temperature (`Heating to 22°C`) and a flame, snowflake or fan to match what the car is doing, and refreshes when that changes. It no longer shows what started the climate.
+- **Climate action** showing Heating is confirmed on a Polestar 2.
+
 ## 0.7.3b7 (23 December)
 
 Updating needs nothing: no entity IDs change.
