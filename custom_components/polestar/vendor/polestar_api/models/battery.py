@@ -70,6 +70,13 @@ class ChargingStatusV2(IntEnum):
     DONE = 16
 
 
+_CHARGING_V2 = (
+    ChargingStatusV2.CHARGING,
+    ChargingStatusV2.CHARGING_TOWARDS_MIN_SOC,
+    ChargingStatusV2.SMART_CHARGING,
+)
+
+
 class ChargingType(IntEnum):
     """C3 Battery.ChargingType."""
     UNSPECIFIED = 0
@@ -170,7 +177,10 @@ class Battery(ProtoMessage, schema={
 
     @property
     def is_charging(self) -> bool:
-        return self.charging_status == ChargingStatus.CHARGING
+        """The car is taking charge, smart charging included. The detailed status decides only without the older one."""
+        if self.charging_status == ChargingStatus.UNSPECIFIED:
+            return self.charging_status_v2 in _CHARGING_V2
+        return self.charging_status in (ChargingStatus.CHARGING, ChargingStatus.SMART_CHARGING)
 
     @property
     def is_plugged_in(self) -> bool:

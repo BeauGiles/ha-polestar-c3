@@ -288,7 +288,7 @@ class ParkingClimateTimerServiceClient:
         """Create or update a parking climate timer."""
         payload = encode_message(2, _encode_timer(timer))
         metadata = await self._metadata()
-        final_status = 0
+        final_status = None
         try:
             async with asyncio.timeout(_STREAM_TIMEOUT):
                 async for data in grpc_call.unary_stream(
@@ -300,6 +300,8 @@ class ParkingClimateTimerServiceClient:
                     final_status = _decode_timer_status(data)
         except TimeoutError:
             pass
+        if final_status is None:
+            raise NetworkError("no reply, so it may not have been changed")
         return final_status
 
     async def delete_timer(self, timer_id: str) -> int:
@@ -309,7 +311,7 @@ class ParkingClimateTimerServiceClient:
             {"timer_id": timer_id},
         )
         metadata = await self._metadata()
-        final_status = 0
+        final_status = None
         try:
             async with asyncio.timeout(_STREAM_TIMEOUT):
                 async for data in grpc_call.unary_stream(
@@ -321,6 +323,8 @@ class ParkingClimateTimerServiceClient:
                     final_status = _decode_timer_status(data, "Parking climate timer delete failed")
         except TimeoutError:
             pass
+        if final_status is None:
+            raise NetworkError("no reply, so it may not have been changed")
         return final_status
 
     async def get_timer_settings(self) -> ParkingClimateTimerSettings:

@@ -5,6 +5,7 @@ from __future__ import annotations
 from types import SimpleNamespace
 
 import pytest
+from grpclib.exceptions import StreamTerminatedError
 from polestar_api.models.invocation import InvocationStatus
 
 from .test_poll_timer import _push_coordinator
@@ -97,7 +98,60 @@ async def test_climate_timer_changes_are_recorded(monkeypatch):
     last = coordinator.data.last_command
     assert (last.command, last.result, last.message) == ("Set climate timer", "success", "")
 
-    with pytest.raises(RuntimeError):
+    with pytest.raises(module.HomeAssistantError):
         await coordinator.async_delete_climate_timer("9")
     last = coordinator.data.last_command
-    assert (last.command, last.result, last.message) == ("Delete climate timer", "failed", "Timer not found")
+    assert (last.command, last.result, last.message) == (
+        "Delete climate timer", "failed", "Delete climate timer failed (Timer not found)"
+    )
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("error", [StreamTerminatedError("Connection lost"), OSError("Connection lost")])
+async def test_a_command_on_a_dropped_connection_is_failed(monkeypatch, error):
+    module, coordinator = _coordinator_for(monkeypatch)
+
+    async def dropped():
+        raise error
+
+    with pytest.raises(module.HomeAssistantError, match="Connection lost"):
+        await coordinator.async_run_command(dropped, error_message="Lock command failed", require_online=False)
+    last = coordinator.data.last_command
+    assert (last.command, last.result, last.message) == ("Lock", "failed", "Lock command failed (Connection lost)")
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("name", ["set_timer", "delete_timer"])
+async def test_a_climate_timer_change_without_a_reply_is_not_a_success(monkeypatch, name):
+    from polestar_api.exceptions import NetworkError
+    from polestar_api.models.parking_climate_timer import ParkingClimateTimer, Weekday
+    from polestar_api.services import parking_climate_timer as service
+
+    async def silent(*args, **kwargs):
+        return
+        yield
+
+    async def get_metadata(vin):
+        return {}
+
+    monkeypatch.setattr(service, "grpc_call", SimpleNamespace(unary_stream=silent))
+    connection = SimpleNamespace(
+        channel=None, get_metadata=get_metadata, backend=SimpleNamespace(parking_climate_timer_svc="/svc")
+    )
+    client = service.ParkingClimateTimerServiceClient(connection, "VIN")
+    timer = ParkingClimateTimer(timer_id="1", weekdays=(Weekday.MONDAY,), repeat=True, activated=True)
+    call = getattr(client, name)
+    argument = timer if name == "set_timer" else "1"
+    with pytest.raises(NetworkError):
+        await call(argument)
+
+    module, coordinator = _coordinator_for(monkeypatch)
+    coordinator.has_climate_timers = coordinator.climate_timers = True
+    refreshes = []
+    coordinator._schedule_background_refresh = lambda *attrs: refreshes.append(attrs)
+    coordinator.vehicle.set_climate_timer = coordinator.vehicle.delete_climate_timer = call
+    change = coordinator.async_set_climate_timer if name == "set_timer" else coordinator.async_delete_climate_timer
+    with pytest.raises(module.HomeAssistantError, match="no reply"):
+        await change(argument)
+    assert coordinator.data.last_command.result == "failed"
+    assert refreshes and "climate_timers" in refreshes[0]  # it may have worked: look

@@ -20,6 +20,7 @@ from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, Upda
 from polestar_api.exceptions import (
     AuthError,
     AuthUnavailableError,
+    NetworkError,
     TokenExpiredError,
     is_unsupported_feature_error,
 )
@@ -126,9 +127,6 @@ _STREAM_STALE_POLL_INTERVALS = 3
 # Usage mode is streamed (GetAvailability). While that stream is down, or before it has delivered, the availability
 # loop polls it this often instead.
 _AVAILABILITY_REFRESH_SECONDS = 60.0
-# The Target SoC and amp limit are changed in the app with no push to us; re-read this often (and right after a
-# change from Home Assistant).
-_CHARGE_LIMITS_REFRESH_SECONDS = 300.0
 # After a stream shows the car being used (unlocked, door, climate, moved), check usage mode every minute for at
 # least this long, even before the car reports a usage mode that counts as in use.
 _AWAKE_AFTER_ACTIVITY_SECONDS = 180.0
@@ -286,6 +284,10 @@ _CHARGE_TIMER_NOT_READ = (
 )
 
 
+def _error_words(err: Exception) -> str:
+    return "timed out" if isinstance(err, TimeoutError) else str(err) or type(err).__name__
+
+
 def _command_name(error_message: str) -> str:
     """"Unlock command failed" -> "Unlock"."""
     for suffix in (" command failed", " failed"):
@@ -364,7 +366,7 @@ _ERRORS_RECHECK_SECONDS = 60.0  # a timer, not a request; plugging in or a comma
 # completes, and when the Refresh button is pressed.
 _CAR_RECORD_REFRESH_SECONDS = 24 * 3600
 # Attrs that change slowly: the scheduled poll reads them at most this often (seconds). The Refresh button reads
-# everything. Target SoC and amp limit are also re-read by the availability loop every 5 minutes.
+# everything.
 _SLOW_FETCH_SECONDS: dict[str, float] = {
     "software": 3600.0,
     "ota_schedule": 3600.0,
@@ -796,6 +798,10 @@ class PolestarCoordinator(DataUpdateCoordinator[PolestarVehicleData]):
             message = self._command_error_message(err, error_message)
             self._record_command(error_message, "failed", message)
             raise HomeAssistantError(message)
+        except Exception as err:  # a dropped connection, a sign-in that failed
+            message = f"{error_message} ({_error_words(err)})"
+            self._record_command(error_message, "failed", message)
+            raise HomeAssistantError(message) from err
         self._check_command(response, error_message)
         return response
 
@@ -1342,12 +1348,10 @@ class PolestarCoordinator(DataUpdateCoordinator[PolestarVehicleData]):
     }
 
     async def async_start_streams(self) -> None:
-        """Start background stream tasks for live battery/location/exterior/climate updates."""
-        if self._stream_tasks:
-            return
+        """Start the live streams the first poll hasn't started already, and the availability loop."""
         for attr, method_name in (self._STREAMS.items() if getattr(self, "_live_updates", True) else ()):
             method = getattr(self.vehicle, method_name, None)
-            if method is not None:
+            if method is not None and attr not in self._stream_tasks:
                 self._stream_tasks[attr] = asyncio.create_task(
                     self._async_run_stream(attr, method),
                     name=f"polestar-{self.vehicle.vin}-{attr}-stream",
@@ -1359,50 +1363,28 @@ class PolestarCoordinator(DataUpdateCoordinator[PolestarVehicleData]):
                 name=f"polestar-{self.vehicle.vin}-availability-refresh",
             )
 
-    async def _async_availability_loop(
-        self,
-        interval: float = _AVAILABILITY_REFRESH_SECONDS,
-        limits_every: float = _CHARGE_LIMITS_REFRESH_SECONDS,
-    ) -> None:
-        """Check usage mode every minute while the car is in use, and the charge limits every 5 minutes.
+    async def _async_availability_loop(self, interval: float = _AVAILABILITY_REFRESH_SECONDS) -> None:
+        """Read usage mode every minute while the car is in use and its stream isn't delivering.
 
-        Usage mode is streamed; this polls it only while that stream is down or has yet to deliver, since on the
-        10 minute poll a whole trip can pass unseen. Until 30 Nov 2026 this read
-        availability, Target SoC and amp limit every minute around the clock (about 4,300 calls a day). Now, while
-        the car is parked, the loop waits: a stream showing activity (unlocked, a door, the climate, the car moving)
-        wakes it, and the normal poll still reads availability. The Target SoC and amp limit are changed in the app
-        with no push to us, so they are re-read every ``limits_every`` seconds (a car that lacks them is skipped).
+        On the 10 minute poll a whole trip could pass unseen while that stream is down. While the car is parked this
+        reads nothing: it only checks again every ``interval``, or at once when a stream shows activity (unlocked, a
+        door, the climate, the car moving).
         """
-        limits_due = 0.0
         while True:
-            now = time.monotonic()
-            attrs = (
-                ["availability"]
-                if self._availability_watch_wanted(now) and not self._stream_delivering("availability")
-                else []
-            )
-            if now >= limits_due:
-                attrs += ["target_soc", "amp_limit"]
-                limits_due = now + limits_every
-            if "availability" in attrs:
-                self._event("availability loop: reading usage mode")
-            if attrs:
+            if not self._availability_watch_wanted(time.monotonic()):
+                self._wake.clear()
                 try:
-                    await self.async_request_attrs_refresh(*attrs)
-                except asyncio.CancelledError:
-                    raise
-                except Exception as err:  # noqa: BLE001
-                    self._event("availability loop: read of %s failed: %s", ", ".join(attrs), type(err).__name__)
-            now = time.monotonic()
-            if self._availability_watch_wanted(now):
-                await asyncio.sleep(interval)
+                    await asyncio.wait_for(self._wake.wait(), timeout=interval)
+                except TimeoutError:
+                    pass
                 continue
-            # Parked: sleep until a stream shows activity, or the charge limits are due.
-            self._wake.clear()
-            try:
-                await asyncio.wait_for(self._wake.wait(), timeout=max(1.0, limits_due - now))
-            except TimeoutError:
-                pass
+            if not self._stream_delivering("availability"):
+                self._event("availability loop: reading usage mode")
+                try:
+                    await self.async_request_attrs_refresh("availability")
+                except Exception as err:  # noqa: BLE001
+                    self._event("availability loop: read failed: %s", type(err).__name__)
+            await asyncio.sleep(interval)
 
     def _availability_watch_wanted(self, now: float) -> bool:
         """Watch usage mode every minute: someone is using the car, or a stream just showed activity."""
@@ -2330,11 +2312,14 @@ class PolestarCoordinator(DataUpdateCoordinator[PolestarVehicleData]):
     ) -> ChargeLocation | None:
         """Create a saved charge location at the car's current location."""
         self._require_saved_charge_locations()
-        location = await self.vehicle.create_charge_location(
-            alias=alias,
-            amp_limit=amp_limit,
-            minimum_soc=minimum_soc,
-            optimised_charging=optimised_charging,
+        location = await self._async_change_charge_location(
+            "Create charge location",
+            lambda: self.vehicle.create_charge_location(
+                alias=alias,
+                amp_limit=amp_limit,
+                minimum_soc=minimum_soc,
+                optimised_charging=optimised_charging,
+            ),
         )
         self._schedule_background_refresh("charge_locations", "current_charge_location")
         return location
@@ -2350,20 +2335,40 @@ class PolestarCoordinator(DataUpdateCoordinator[PolestarVehicleData]):
     ) -> None:
         """Update one or more charge location properties."""
         self._require_saved_charge_locations(location_id)
-        if alias is not None:
-            await self.vehicle.update_charge_location_alias(location_id, alias)
-        if amp_limit is not None:
-            await self.vehicle.update_charge_location_amp_limit(location_id, amp_limit)
-        if minimum_soc is not None:
-            await self.vehicle.update_charge_location_min_soc(location_id, minimum_soc)
-        if optimised_charging is not None:
-            await self.vehicle.update_charge_location_optimised(location_id, optimised_charging)
-        self._schedule_background_refresh("charge_locations", "current_charge_location")
+        changes = (
+            (self.vehicle.update_charge_location_alias, alias),
+            (self.vehicle.update_charge_location_amp_limit, amp_limit),
+            (self.vehicle.update_charge_location_min_soc, minimum_soc),
+            (self.vehicle.update_charge_location_optimised, optimised_charging),
+        )
+        try:
+            for change, value in changes:
+                if value is not None:
+                    await self._async_change_charge_location(
+                        "Update charge location", lambda change=change, value=value: change(location_id, value)
+                    )
+        finally:  # an earlier change may have been made before one was refused
+            self._schedule_background_refresh("charge_locations", "current_charge_location")
+
+    async def _async_change_charge_location(self, name: str, change: Callable[[], Awaitable[Any]]) -> Any:
+        """Send one change to the saved charge locations; raises when it is refused. They are kept on the server, so
+        the car needn't be online."""
+        result: list[Any] = []
+
+        async def send() -> None:
+            result.append(await change())
+
+        await self._async_run_command(
+            send, error_message=f"{name} failed", timeout=30, capability=None, require_online=False
+        )
+        return result[0]
 
     async def async_delete_charge_location(self, location_id: str) -> None:
         """Delete a saved charge location."""
         self._require_saved_charge_locations(location_id)
-        await self.vehicle.delete_charge_location(location_id)
+        await self._async_change_charge_location(
+            "Delete charge location", lambda: self.vehicle.delete_charge_location(location_id)
+        )
         self._schedule_background_refresh("charge_locations", "current_charge_location")
 
     async def async_schedule_ota(self, relative_time: int = 0) -> Scheduler | None:
@@ -2402,8 +2407,11 @@ class PolestarCoordinator(DataUpdateCoordinator[PolestarVehicleData]):
         try:
             status = await change
         except Exception as err:
-            self._record_command(name, "failed", str(err) or f"{name} failed")
-            raise
+            message = f"{name} failed ({_error_words(err)})"
+            self._record_command(name, "failed", message)
+            if isinstance(err, (NetworkError, TimeoutError)):  # it may have worked all the same
+                self._schedule_background_refresh("climate_timers", "climate_timer_settings")
+            raise HomeAssistantError(message) from err
         self._record_command(name, "success")
         return status
 
@@ -2497,10 +2505,9 @@ class PolestarCoordinator(DataUpdateCoordinator[PolestarVehicleData]):
             if current is None:
                 return None
             settings = change(current)
-            try:
-                status = await asyncio.wait_for(self.vehicle.set_climate_timer_settings(settings), timeout=30)
-            except TimeoutError as err:  # or the next change would wait for this one for ever
-                raise HomeAssistantError("Set climate timer settings command failed (timed out after 30s)") from err
+            # The timeout is there so that the next change doesn't wait for this one for ever.
+            change_sent = asyncio.wait_for(self.vehicle.set_climate_timer_settings(settings), timeout=30)
+            status = await self._record_timer_change("Set climate timer settings", change_sent)
             sent.sent(settings, reading)
         self._schedule_background_refresh("climate_timer_settings")
         return status

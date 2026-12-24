@@ -32,12 +32,11 @@ def _installed_at(seconds: int | None) -> str | None:
         return None
     return datetime.fromtimestamp(seconds, tz=UTC).isoformat()
 
+# Home Assistant refuses Install while one of these. Not once the update is downloaded or scheduled: it can be then.
 _IN_PROGRESS_STATES = {
     SoftwareState.DOWNLOAD_STARTED,
-    SoftwareState.DOWNLOAD_COMPLETED,
     SoftwareState.INSTALLATION_INITIATED,
     SoftwareState.INSTALLATION_STARTED,
-    SoftwareState.INSTALLATION_SCHEDULED,
     SoftwareState.INSTALLATION_SCHEDULE_TRIGGERED,
 }
 

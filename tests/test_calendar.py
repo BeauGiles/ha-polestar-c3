@@ -192,3 +192,20 @@ async def test_create_event_refuses_a_slot_with_a_timer_that_is_on(monkeypatch):
     with pytest.raises(Exception, match="already in use"):
         await entity.async_create_event(**_event(datetime(2026, 12, 2, 6, 30, tzinfo=timezone.utc)))
     assert coordinator.set_timers == []
+
+
+@pytest.mark.parametrize("repeat", [False, True])
+def test_a_one_off_timer_shows_only_on_its_next_day(monkeypatch, repeat):
+    calendar = _load_calendar(monkeypatch)
+    now = datetime(2026, 12, 24, 19, 0, tzinfo=timezone.utc)  # a Thursday evening
+    calendar.dt_util.now = lambda: now
+    timer = ParkingClimateTimer(timer_id="a", index=0, ready_at_hour=7, activated=True, repeat=repeat,
+                                weekdays=(Weekday.MONDAY, Weekday.THURSDAY))
+    entity = calendar.PolestarParkingClimateTimerCalendar(FakeCoordinator((timer,)), 0)
+    monday = datetime(2026, 12, 7, tzinfo=timezone.utc)
+    shown = [
+        [event.start.day for event in entity._build_events(monday + timedelta(weeks=w), monday + timedelta(weeks=w + 1))]
+        for w in range(5)
+    ]
+    assert shown == ([[7, 10], [14, 17], [21, 24], [28, 31], [4, 7]] if repeat else [[], [], [], [28], []])
+    assert entity.event.start.day == 28

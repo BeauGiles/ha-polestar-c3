@@ -3,6 +3,7 @@ from polestar_api.models.battery import (
     ChargerConnectionStatus,
     ChargerPowerStatus,
     ChargingStatus,
+    ChargingStatusV2,
     ChargingType,
     GetBatteryResponse,
 )
@@ -73,6 +74,13 @@ class TestBattery:
 
         idle = Battery(charging_status=ChargingStatus.IDLE)
         assert not idle.is_charging
+
+        for name, expected in (("SMART_CHARGING", True), ("SMART_CHARGING_PAUSED", False), ("SCHEDULED", False)):
+            assert Battery(charging_status=ChargingStatus[name]).is_charging is expected
+        # The detailed status decides only when the older one isn't sent.
+        towards = ChargingStatusV2.CHARGING_TOWARDS_MIN_SOC
+        assert Battery(charging_status_v2=towards).is_charging
+        assert not Battery(charging_status=ChargingStatus.IDLE, charging_status_v2=towards).is_charging
 
         plugged = Battery(charger_connection_status=ChargerConnectionStatus.CONNECTED)
         assert plugged.is_plugged_in
