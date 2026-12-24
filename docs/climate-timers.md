@@ -9,7 +9,7 @@ With the option on, each timer slot¹ gets a **Climate timer** switch and a **Pa
 - Empty slots (**Climate timer 3 (empty)**) are hidden, and show again when a timer is added to them, from the app or with `set_climate_timer`.
 - Timer temperature and seat and steering wheel heating appear only on cars whose record says they have timer settings². Battery preconditioning is experimental, as the Polestar app never sets it.
 - A car with one timer³ also gets **Climate timer departure time**, **Climate timer repeat weekly** and a switch for each day. A timer that doesn't repeat runs the next time the clock shows its departure time. The day switches are unavailable unless it repeats weekly.
-- The timers are not read at all while the option is off. If you used a timer calendar before 0.6.11b6, the option was turned on for you.
+- The timers are not read at all while the option is off.
 
 1. As many as the car allows, up to eight. A Polestar 2 allows eight; three if the car doesn't say; none on a car without timers.
 2. Not a Polestar 2: it always uses 22°C.

@@ -29,14 +29,15 @@ These two example automations give you:
   for all apps* (developer options) for the status-bar chip to appear.
 - A `notify.mobile_app_<device>` service for each phone you want to notify
   (*Developer tools → Actions*, search `notify.mobile_app`).
-- These entities from the integration (your entity IDs will contain your own
-  car's name and registration, shown here as `polestar_2_abc123` for a Polestar 2):
+- These entities from the integration (yours start with the model and the
+  last 6 characters of the VIN, shown here as `polestar_2_abc123`; an older install can have
+  different IDs, so check them under *Developer tools → States*):
 
 | Entity | Used for |
 | --- | --- |
 | `sensor.polestar_2_abc123_charging_status` | `charging`, `idle`, `done`, ... |
 | `sensor.polestar_2_abc123_charger_connection` | `connected` / `disconnected` |
-| `sensor.polestar_2_abc123_battery_level` | State of charge (%) |
+| `sensor.polestar_2_abc123_state_of_charge` | State of charge (%) |
 | `sensor.polestar_2_abc123_time_to_full_charge` | Minutes until full (the target, not necessarily 100%) |
 | `sensor.polestar_2_abc123_charging_power` | Watts |
 | `number.polestar_2_abc123_target_soc` | Charge limit (%) |
@@ -106,7 +107,7 @@ triggers:
     id: update
   - trigger: state
     entity_id:
-      - sensor.polestar_2_abc123_battery_level
+      - sensor.polestar_2_abc123_state_of_charge
       - sensor.polestar_2_abc123_time_to_full_charge
     id: soc
 variables:
@@ -142,7 +143,7 @@ actions:
             state: done
         sequence:
           - variables:
-              soc: "{{ states('sensor.polestar_2_abc123_battery_level') | float(0) | round(0) | int }}"
+              soc: "{{ states('sensor.polestar_2_abc123_state_of_charge') | float(0) | round(0) | int }}"
           - repeat:
               for_each: "{{ devices }}"
               sequence:
@@ -175,7 +176,7 @@ actions:
             state: connected
         sequence:
           - variables:
-              soc: "{{ states('sensor.polestar_2_abc123_battery_level') | float(0) | round(0) | int }}"
+              soc: "{{ states('sensor.polestar_2_abc123_state_of_charge') | float(0) | round(0) | int }}"
               target: "{{ states('number.polestar_2_abc123_target_soc') | float(100) | round(0) | int }}"
           - repeat:
               for_each: "{{ devices }}"
@@ -200,7 +201,7 @@ actions:
       - alias: Let SoC, ETA and status settle together
         delay: "00:00:05"
       - variables:
-          soc: "{{ states('sensor.polestar_2_abc123_battery_level') | float(0) | round(0) | int }}"
+          soc: "{{ states('sensor.polestar_2_abc123_state_of_charge') | float(0) | round(0) | int }}"
           eta: "{{ states('sensor.polestar_2_abc123_time_to_full_charge') | int(0) }}"
           finish: "{{ ((now().timestamp() + eta * 60) | int) if eta > 0 else 0 }}"
           kw: "{{ (states('sensor.polestar_2_abc123_charging_power') | float(0) / 1000) | round(1) }}"
@@ -273,9 +274,7 @@ cooling and a fan otherwise. Until the car says what it is doing, which can take
 15 seconds or so, it says `Starting climate` with no countdown. On the iOS lock
 screen the countdown takes the place of the message, so `critical_text` has the
 target temperature too (`Heat 22°C`). To show what started it as well, add the switch's
-`start_reason` attribute to the message. It needs
-Polestar C3 0.7.0 or later; with an older version, use `binary_sensor.polestar_2_abc123_climate_active`
-and `sensor.polestar_2_abc123_climate_time_remaining` instead.
+`start_reason` attribute to the message.
 
 ```yaml
 alias: Live Activity - Polestar climate

@@ -1,4 +1,4 @@
-# Polestar C3 — Home Assistant integration
+# Polestar C3 for Home Assistant
 
 [![Open your Home Assistant instance and open this repository in the Marketplace (HACS on 2026.10 or older).](https://my.home-assistant.io/badges/hacs_repository.svg)](https://my.home-assistant.io/redirect/hacs_repository/?owner=BeauGiles&repository=ha-polestar-c3&category=integration)
 [![Open your Home Assistant instance and start setting up this integration.](https://my.home-assistant.io/badges/config_flow_start.svg)](https://my.home-assistant.io/redirect/config_flow_start/?domain=polestar)
@@ -139,25 +139,28 @@ Reports of what works and what doesn't on your model are welcome. Please [open a
 
 ## Entities
 
-| Platform | Examples |
+The [features](#features) tables list what is read and controlled. By platform:
+
+| Platform | Entities |
 | --- | --- |
-| Sensor | State of charge, range, charging status, charger connection, Cold battery, climate status, Climate action, odometer, service sensors, tyre pressures, software version, Software installed, Connection, Vehicle info, Service plan (only when Polestar has one for the car), Car images, Last charging error, Last command, Air purification last cycle, Next climate timer (climate timers option) |
-| Binary sensor | Online, In use, Any door open, Climate active, Engine coolant low, Plugged in, Charging, Charging schedule overridden, Alarm triggered, Tyre warning, Service required, 12V battery status, Brake fluid, Washer fluid, Light status, Battery thermal event, doors, windows, bonnet, boot, charge port (not on a Polestar 2) |
+| Sensor | Charge, range and charging; climate; odometer, trips and consumption; service, service plan and tyres; software; connection; charge locations; weather; vehicle info, VIN and car images; last command and last charging error |
+| Binary sensor | Online, In use, Climate active, Plugged in, Charging, Charging schedule overridden, At charge location, doors, windows, bonnet, boot, charge port, and one for each warning |
 | Device tracker | Location, Parked location |
 | Lock | Lock, Boot lock |
-| Switch | Climate, Charging, Charging schedule, Air purification, Climate timer 1 to 8 (climate timers option), repeat weekly and days (cars with one timer) |
-| Number | Target SoC, Charging amp limit, Climate target temperature, Timer target temperature (climate timers option, cars with timer settings) |
-| Select | Seat and steering wheel heating, Target SoC mode, timer heating and battery preconditioning (climate timers option, cars with timer settings) |
-| Button | Flash lights, Horn, Lights and horn, Lock with reduced alarm, Open and Close windows, Open and Close boot, Refresh |
-| Time | Charging schedule start and end, Climate timer departure time (climate timers option, cars with one timer) |
-| Calendar | Parking climate timer slots, up to eight (climate timers option; in the Configuration category) |
+| Switch | Climate, Charging, Charging schedule, Air purification, Climate timer 1 to 8¹⁵, repeat weekly and days¹⁵ ¹⁶ |
+| Number | Target SoC, Charging amp limit, Climate target temperature, Timer target temperature¹⁵ |
+| Select | Seat and steering wheel heating, Target SoC mode, timer heating and battery preconditioning¹⁵ |
+| Button | Flash lights, Horn, Lights and horn, Lock with reduced alarm, Refresh, and open and close for windows and boot |
+| Time | Charging schedule start and end, Climate timer departure time¹⁵ ¹⁶ |
+| Calendar | Parking climate timers, up to eight¹⁵ |
 | Update | Software update |
 
-Entity IDs come from the device name when the car is first added: the model and the last 6 characters of the VIN, for example `sensor.polestar_2_123456_battery_level`. They never depend on the registration plate, which is shown on the device and the Vehicle info sensor. Which entities appear depends on what the car supports.
+15. With the [climate timers](#climate-timers) option on.
+16. Cars with one climate timer, such as a Polestar 4.
+
+Entity IDs come from the model and the last 6 characters of the VIN, for example `sensor.polestar_2_123456_state_of_charge`. They never contain the registration plate. An entity keeps the ID it was first given, so an older install can have different ones.
 
 ## Install
-
-[![Open your Home Assistant instance and open a repository inside the Home Assistant Community Store.](https://my.home-assistant.io/badges/hacs_repository.svg)](https://my.home-assistant.io/redirect/hacs_repository/?owner=BeauGiles&repository=ha-polestar-c3&category=integration)
 
 ### Home Assistant 2026.11 or newer (Marketplace)
 
@@ -243,22 +246,20 @@ The integration adds actions for what doesn't fit a single entity. Fields are in
 
 | Action | What it does | Target |
 | --- | --- | --- |
-| `polestar.start_climate` | Start the climate now. Its temperature and seat and steering wheel heating apply only on cars that let you set them remotely¹⁶. | The car or any of its entities |
-| `polestar.set_charge_timer` | Set the charging schedule: when charging starts and stops while plugged in. Only the fields you give change. | The car's VIN or any of its entities |
-| `polestar.clear_charge_timer` | Remove the charging schedule, so the car charges as soon as it is plugged in. | The car's VIN or any of its entities |
-| `polestar.create_charge_location` | Save the car's current position as a charge location with its own charging settings. | The car's VIN or any of its entities |
-| `polestar.update_charge_location` | Change a saved charge location. Only the fields you give change. | The car's VIN or any of its entities |
-| `polestar.delete_charge_location` | Delete a saved charge location. | The car's VIN or any of its entities |
-| `polestar.schedule_ota` | Schedule the downloaded software update to install later. The car must be parked and not in use when it starts. | The car's VIN or any of its entities |
-| `polestar.cancel_ota` | Cancel a scheduled software update. | The car's VIN or any of its entities |
-| `polestar.set_climate_timer` | Add a new timer: ready time (when you plan to leave; the car is ready by then), days, repeat weekly (off runs it once, on the next of the days) and on or off. It always adds, in the car's first empty slot, and says so when all slots are in use. | The car or any of its entities |
-| `polestar.change_climate_timer` | Change a timer in place. Give only what changes. On a car with one timer slot¹⁵ this is how its timer changes, as `set_climate_timer` only adds. | A **Climate timer** switch or timer calendar |
-| `polestar.delete_climate_timer` | Delete a timer. | A **Climate timer** switch or timer calendar, or a `timer_id` |
+| `polestar.start_climate` | Start the climate, with a temperature and seat and steering wheel heating on cars that take them. A Polestar 2 ignores them and always uses 22°C. | The car or any of its entities, or its VIN |
+| `polestar.set_charge_timer` | Set the charging schedule's start, stop and on or off. Only the fields you give change. | The car or any of its entities, or its VIN |
+| `polestar.clear_charge_timer` | Remove the charging schedule, so the car charges as soon as it is plugged in. | The car or any of its entities, or its VIN |
+| `polestar.create_charge_location` | Save the car's current position as a charge location with its own charging settings. | The car or any of its entities, or its VIN |
+| `polestar.update_charge_location` | Change a saved charge location. Only the fields you give change. | The car or any of its entities, or its VIN |
+| `polestar.delete_charge_location` | Delete a saved charge location. | The car or any of its entities, or its VIN |
+| `polestar.schedule_ota` | Install the downloaded software update later. The car must be parked and not in use when it starts. | The car or any of its entities, or its VIN |
+| `polestar.cancel_ota` | Cancel a scheduled software update. | The car or any of its entities, or its VIN |
+| `polestar.set_climate_timer` | Add a timer in the car's first empty slot. | The car or any of its entities, or its VIN |
+| `polestar.change_climate_timer` | Change a timer in place. Give only what changes. | A **Climate timer** switch or timer calendar |
+| `polestar.delete_climate_timer` | Delete a timer. | A **Climate timer** switch or timer calendar, or a `timer_id` with the car |
 
-15. A Polestar 4.
-16. Not a Polestar 2: it ignores them and always uses 22°C.
-
-The three climate timer actions need the climate timers option turned on. The three charge location actions are refused until the car has a saved charge location, since the car record doesn't say whether it supports them: save the first one in the Polestar app. Update and delete also refuse an id the car doesn't have.
+- **Climate timers** need the climate timers option.
+- **Charge locations** need one saved in the Polestar app first, as the car's record doesn't say whether it supports them.
 
 Using Claude, Gemini or Home Assistant Assist with the timers and climate: see [Using with an AI assistant](docs/ai-assistant.md), with a prompt to paste and an example script.
 
@@ -270,7 +271,7 @@ Using Claude, Gemini or Home Assistant Assist with the timers and climate: see [
 
 ## Notifications and Live Activities
 
-Example automations for a charging and a climate (preconditioning) Live Activity on iOS and Android: see [docs/live-activities.md](docs/live-activities.md).
+[Example automations](docs/live-activities.md) show charging and climate as a Live Activity on iOS or a live update on Android.
 
 ## FAQ
 
@@ -301,18 +302,18 @@ No. Streaming and polling read what Polestar's cloud already has; the car sends 
 The **Charging type** sensor reads None, AC, DC or Wireless. **Charger power status** says whether the charger is supplying power.
 
 **Can I use this alongside another Polestar integration?**
-Yes. Other Polestar integrations, such as [pypolestar's `polestar_api`](https://github.com/pypolestar/polestar_api), use a different domain, so both can be set up at once. Each one signs in to Polestar ID on its own, so giving each its own account (a secondary account with access to the car) keeps them from getting in each other's way. There is no official Polestar integration in Home Assistant.
+Yes. Other Polestar integrations, such as [pypolestar's `polestar_api`](https://github.com/pypolestar/polestar_api), use a different domain, so both can be set up at once. Each one signs in to Polestar ID on its own, so giving each its own account (a secondary account with access to the car) keeps them from getting in each other's way. There is no official Polestar integration in Home Assistant. For Polestar's read-only Data Portal there is an archived one, [lvlie/ha_polestar-data-portal](https://github.com/lvlie/ha_polestar-data-portal) (MIT), whose author has offered to hand it over.
 
 **Something stopped working.**
 Download diagnostics from **Settings → Devices & Services → Polestar C3 → ⋮ → Download diagnostics**, straight after the problem if you can, and attach it to an issue. More: [Diagnostics](docs/diagnostics.md), with what it contains and what it leaves out.
 
 ## For developers
 
-The code that speaks to Polestar's servers is a Python library in `src/polestar_api`. It is bundled into the integration in `custom_components/polestar/vendor`, so Home Assistant needs no extra install. Run `python scripts/sync_vendor.py` after changing it, and `uv run pytest` for the tests.
+The code that speaks to Polestar's servers is a Python library in `src/polestar_api`. [Backends and services](docs/backends.md) lists what it calls. The library is bundled into the integration in `custom_components/polestar/vendor`, so run `python scripts/sync_vendor.py` after changing it, and `uv run pytest` for the tests.
 
-The upstream project publishes an [API reference](https://kildahldev.github.io/unofficial-polestar-api/) for the library, with all methods, models and enums. This fork has changed since it was taken (for example, the older PCCS backend was removed), so treat the reference as a guide and check the code in `src/polestar_api` for the details. [docs/backends.md](docs/backends.md) explains how the C3 and PCCS backends relate, and why this fork is C3-only.
+Upstream publishes an [API reference](https://kildahldev.github.io/unofficial-polestar-api/) for its version of the library. This one has changed since, so check the code for the details.
 
-A design for sharing this library with Volvo C3 is in the [Volvo C3 repository](https://github.com/BeauGiles/ha-volvo-c3/blob/main/docs/design-shared-c3-library.md).
+Planned work is in the [open issues](https://github.com/BeauGiles/ha-polestar-c3/issues), and what still needs trying on a car is in [TESTING.md](TESTING.md). There is also a [proposal](https://github.com/BeauGiles/ha-volvo-c3/blob/main/docs/design-shared-c3-library.md) for sharing the server code with Volvo C3.
 
 ## Credits
 
@@ -330,16 +331,7 @@ MIT: see [LICENSE](./LICENSE).
 
 This project is independent. It is not affiliated with, authorised by, endorsed by or supported by Polestar, Volvo Cars, or any of their subsidiaries. "Polestar", "Volvo" and related names and logos are trademarks of their owners and are used only to say which cars this works with.
 
-> [!WARNING]
-> **Unofficial access.** It was built by reverse engineering how the Polestar app talks to the C3 platform's servers. It does not use an official, published API. The services can change at any time, with no warning and no migration path.
-
 - **Terms of service.** Using it may breach the Polestar or Volvo Cars terms of service, and could lead to your account being limited or blocked. Consider using a secondary account that has been given access to your car.
-- **It controls a real car.** Commands such as lock, unlock, start climate and start or stop charging act on your actual vehicle. You are responsible for how you use them, and for automations you build on them. Do not rely on this for anything safety critical.
-- **Your credentials.** Sign-in tokens are stored in your Home Assistant configuration. Protect your Home Assistant backups and access accordingly.
-- **No warranty and no support from Polestar or Volvo.** Use it at your own risk. It is provided as is, as set out in the licence. The authors are not responsible for any consequences of using it, including vehicle malfunctions, warranty implications or account restrictions. **Please do not contact Polestar, Volvo Cars or a dealer for help with this integration**; open an issue here instead.
-
-### Official options
-
-If you live in Austria, Belgium, Luxembourg, Denmark, Estonia, Finland, France, Germany, Iceland, Ireland, Italy, Latvia, Lithuania, the Netherlands, Norway, Portugal, Spain or Sweden, you can use Polestar's official [Data Portal](https://data-portal.polestar.com). This integration exists for people outside those countries, or who need something the official option doesn't provide. The Data Portal is read only, so it can't lock, unlock, start climate or change a timer.
-
-There is also an archived Home Assistant integration for the Data Portal, [lvlie/ha_polestar-data-portal](https://github.com/lvlie/ha_polestar-data-portal) (MIT). Its author no longer owns a Polestar and offered to hand it over, so it is a starting point for anyone who wants to pick it up.
+- **It controls a real car.** You are responsible for the commands you send and the automations you build. Do not rely on this for anything safety critical.
+- **Your credentials.** Your Polestar ID email and password are stored in your Home Assistant configuration, as it signs in with them again when needed. Protect your backups and access accordingly.
+- **No warranty.** It is provided as is, as set out in the licence. The authors are not responsible for any consequences of using it, including vehicle malfunctions, warranty implications or account restrictions. **Please do not contact Polestar, Volvo Cars or a dealer for help with this integration**; open an issue here instead.

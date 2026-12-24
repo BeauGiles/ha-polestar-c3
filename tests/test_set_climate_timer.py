@@ -199,3 +199,28 @@ async def test_change_on_an_empty_slot_or_with_nothing_to_change_is_refused(monk
             hass, SimpleNamespace(data={"entity_id": ["switch.car_climate_timer_1"]}, target=None)
         )
     assert not car.sent
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "target", [{"device_id": ["dev1"]}, {"entity_id": ["sensor.car_battery"]}, {"vin": "VIN1"}],
+)
+async def test_start_climate_takes_the_car_an_entity_or_a_vin(monkeypatch, target):
+    services, hass, car = _setup(monkeypatch)
+    starts = []
+
+    async def start(**values):
+        starts.append(values)
+
+    car.async_start_climate = start
+    await services._async_handle_start_climate(hass, SimpleNamespace(data=target, target=None))
+    assert len(starts) == 1
+
+
+def test_every_action_accepts_what_home_assistant_sends_as_a_target(monkeypatch):
+    services, _, _ = _setup(monkeypatch)
+    # With voluptuous stubbed, a schema is its plain dict: the validators are the stubs from _load_services.
+    for name, schema in services.SERVICE_SCHEMAS.items():
+        assert schema["entity_id"] is list, name  # cv.entity_ids: a target always arrives as a list
+        if name != "change_climate_timer":  # that one needs the timer's own entity
+            assert "device_id" in schema, name

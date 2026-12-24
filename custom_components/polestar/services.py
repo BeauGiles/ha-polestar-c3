@@ -35,9 +35,11 @@ from polestar_api.models.climatization import HeatingIntensity
 from polestar_api.models.parking_climate_timer import ParkingClimateTimer
 from .utils import parse_weekdays
 
+# Home Assistant sends an action's target as lists: entity_id: [...], or device_id: [...] when the car is picked.
 _TARGET_SCHEMA = {
     vol.Exclusive(ATTR_VIN, "target"): cv.string,
-    vol.Exclusive(ATTR_ENTITY_ID, "target"): cv.entity_id,
+    vol.Exclusive(ATTR_ENTITY_ID, "target"): cv.entity_ids,
+    vol.Optional(ATTR_DEVICE_ID): vol.All(cv.ensure_list, [cv.string]),
 }
 
 _HEATING_OPTIONS = {
@@ -254,7 +256,19 @@ def _resolve_entity_id(value: Any) -> str | None:
 
 
 def _resolve_coordinator(hass: HomeAssistant, data: dict[str, Any]) -> PolestarCoordinator:
-    """Resolve a coordinator from service target data."""
+    """The one car an action is for: by VIN, entity or device."""
+    if device_ids := data.get(ATTR_DEVICE_ID):
+        if data.get(ATTR_VIN) or data.get(ATTR_ENTITY_ID):
+            raise ServiceValidationError("Target either the car or one of its entities, not both")
+        if len(device_ids) != 1:
+            raise ServiceValidationError("Target exactly one car")
+        device = dr.async_get(hass).async_get(device_ids[0])
+        vins = {ident for domain, ident in (device.identifiers if device else ()) if domain == DOMAIN}
+        for coordinator in _iter_coordinators(hass):
+            if coordinator.vehicle.vin in vins:
+                return coordinator
+        raise ServiceValidationError(f"Device {device_ids[0]} is not a Polestar car")
+
     vin = data.get(ATTR_VIN)
     entity_id = _resolve_entity_id(data.get(ATTR_ENTITY_ID))
 
@@ -275,7 +289,7 @@ def _resolve_coordinator(hass: HomeAssistant, data: dict[str, Any]) -> PolestarC
 
         raise ServiceValidationError(f"Entity {entity_id} is not managed by the Polestar integration")
 
-    raise ServiceValidationError("Either vin or entity_id must be provided")
+    raise ServiceValidationError("Target a Polestar car or one of its entities, or give its VIN")
 
 
 def _slot_from_entity_id(hass: HomeAssistant, coordinator: PolestarCoordinator, entity_id: str) -> int | None:
@@ -406,7 +420,7 @@ async def _async_handle_set_climate_timer(hass: HomeAssistant, call: ServiceCall
     timer in its first free slot whatever slot it is sent, so a target can't choose one either.
     """
     data = _normalise_service_data(call)
-    coordinator = _resolve_timer_car(hass, data)
+    coordinator = _resolve_coordinator(hass, data)
     coordinator.check_can_add_climate_timer()
     try:
         weekdays = parse_weekdays(data["weekdays"])
@@ -461,20 +475,3 @@ async def _async_handle_change_climate_timer(hass: HomeAssistant, call: ServiceC
     if not changes:
         raise ServiceValidationError("Give at least one of ready_at, weekdays, repeat or activated to change")
     await coordinator.async_set_climate_timer(replace(current, **changes), name="Change climate timer")
-
-
-def _resolve_timer_car(hass: HomeAssistant, data: dict[str, Any]) -> PolestarCoordinator:
-    """The one car a set_climate_timer call is for: by VIN, entity or device."""
-    device_ids = data.get(ATTR_DEVICE_ID) or []
-    if not device_ids:
-        return _resolve_coordinator(hass, data)
-    if data.get(ATTR_VIN) or data.get(ATTR_ENTITY_ID):
-        raise ServiceValidationError("Target either the car or one of its entities, not both")
-    if len(device_ids) != 1:
-        raise ServiceValidationError("Target exactly one car")
-    device = dr.async_get(hass).async_get(device_ids[0])
-    vins = {ident for domain, ident in (device.identifiers if device else ()) if domain == DOMAIN}
-    for coordinator in _iter_coordinators(hass):
-        if coordinator.vehicle.vin in vins:
-            return coordinator
-    raise ServiceValidationError(f"Device {device_ids[0]} is not a Polestar car")

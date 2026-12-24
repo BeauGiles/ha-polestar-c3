@@ -4,7 +4,9 @@ All notable changes to Polestar C3 (domain `polestar`), the Home Assistant integ
 
 Dates are 2026.
 
-## Unreleased
+## 0.7.3b11 (25 December)
+
+Updating needs nothing: no entity IDs change.
 
 ### Fixed
 
@@ -15,6 +17,12 @@ Dates are 2026.
 - A software update command that fails shows a readable error, and these commands now appear in **Last command**.
 - A setup that fails partway closes its connection to Polestar before Home Assistant tries again.
 - The demo car has an odometer reading, and its charging and charge location commands work.
+- **Start climate** and the other actions that take a car accept a target: the car itself, or any of its entities. They refused both, and only worked with an entity or VIN given under `data`.
+- The example Live Activity automations and the README use the entity IDs a new install gets.
+
+### Changed
+
+- The documents are shorter and up to date. [Backends and services](docs/backends.md) now lists the services the integration calls.
 
 ## 0.7.3b10 (24 December)
 
