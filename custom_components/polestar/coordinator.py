@@ -505,7 +505,7 @@ class PolestarCoordinator(DataUpdateCoordinator[PolestarVehicleData]):
         self._stream_wake = asyncio.Event()
         # The charging error listener's own wake (see _wait_until_errors_matter).
         self._errors_wake = asyncio.Event()
-        self._last_command_at = 0.0
+        self._last_command_at = float("-inf")  # not 0.0: the clock starts near 0 when the host boots
         # The last tailgate command: whether it asked to open, and the boot's open status when it was sent.
         self._tailgate_request: tuple[bool, OpenStatus | None] | None = None
         # The last 24 hours of stream, usage mode and poll events, for diagnostics (see events.py).
@@ -1478,7 +1478,7 @@ class PolestarCoordinator(DataUpdateCoordinator[PolestarVehicleData]):
     def _lively_reason(self, attr: str = "") -> str | None:
         """Why closed streams resubscribe at once now, or None while parked and quiet (see _streams_lively)."""
         now = time.monotonic()
-        if now - getattr(self, "_last_command_at", 0.0) < STREAM_PARKED_RESUBSCRIBE_SECONDS:
+        if now - getattr(self, "_last_command_at", float("-inf")) < STREAM_PARKED_RESUBSCRIBE_SECONDS:
             return "command in the last 5 min"
         if now < getattr(self, "_post_trip_until", 0.0):
             return "trip ended in the last 5 min"
@@ -1514,7 +1514,7 @@ class PolestarCoordinator(DataUpdateCoordinator[PolestarVehicleData]):
         ended, or a command in the last STREAM_PARKED_RESUBSCRIBE_SECONDS. Charging alone only for the battery,
         charging error and climate streams (_CHARGING_STREAMS)."""
         now = time.monotonic()
-        if now - getattr(self, "_last_command_at", 0.0) < STREAM_PARKED_RESUBSCRIBE_SECONDS:
+        if now - getattr(self, "_last_command_at", float("-inf")) < STREAM_PARKED_RESUBSCRIBE_SECONDS:
             return True
         if now < getattr(self, "_awake_until", 0.0) or now < getattr(self, "_post_trip_until", 0.0):
             return True

@@ -497,3 +497,21 @@ async def test_a_stream_counts_as_open_only_while_subscribed(monkeypatch):
     with pytest.raises(asyncio.CancelledError):
         await coordinator._async_run_stream("odometer", stream)
     assert seen == [True, False]
+
+
+def test_a_fresh_boot_is_not_taken_for_a_command_just_sent(monkeypatch):
+    """The monotonic clock starts near 0 when the host boots, so "never" can't be stored as 0."""
+    from types import SimpleNamespace
+
+    module, _ = _load(monkeypatch, FakeRegistry())
+    monkeypatch.setattr(module, "time", SimpleNamespace(monotonic=lambda: 60.0, time=lambda: 1_800_000_000.0))
+    coordinator = module.PolestarCoordinator(None, FakeVehicle({}), SimpleNamespace(options={}, entry_id="entry"))
+    coordinator.data = module.PolestarVehicleData()
+
+    assert not coordinator._streams_lively("odometer")
+    assert coordinator._lively_reason("odometer") is None
+    assert not coordinator._errors_matter()
+
+    coordinator._note_command()
+    assert coordinator._streams_lively("odometer")
+    assert coordinator._errors_matter()
