@@ -6,6 +6,11 @@ Dates are 2026.
 
 ## Unreleased
 
+### Changed
+
+- Fewer requests while plugged in: charging errors are listened for during the 5 minutes after plugging in and after a command from Home Assistant, not the whole time the car is plugged in. **Last charging error** may miss an error from a change made in the app later in a charge.
+- Starts a little faster: four lookups about the car run at the same time instead of one after another.
+
 ### Fixed
 
 - An outage at Polestar's sign-in service no longer asks you to sign in again or stops updates. The last readings are kept, and it tries again by itself. You are still asked when the sign-in is refused or needs another step.

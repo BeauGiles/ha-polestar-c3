@@ -257,7 +257,7 @@ def test_a_trip_ending_drops_the_parked_location_and_re_reads_it_twice(setup, mo
     assert "parked_location" not in module.PolestarCoordinator._STREAMS
 
 
-def test_charging_errors_are_listened_for_only_while_plugged_in_or_after_a_command(setup):
+def test_charging_errors_are_listened_for_only_after_plugging_in_or_a_command(setup):
     module, coordinator, clock = setup
     coordinator._last_command_at = clock.t - 1000
     coordinator.data = module.PolestarVehicleData()
@@ -265,12 +265,30 @@ def test_charging_errors_are_listened_for_only_while_plugged_in_or_after_a_comma
     coordinator.data = module.PolestarVehicleData(
         battery=SimpleNamespace(is_charging=False, charger_connection_status=SimpleNamespace(name="CONNECTED"))
     )
-    assert coordinator._errors_matter() is True
-    coordinator.data = module.PolestarVehicleData()
+    assert coordinator._errors_matter() is False  # it has been plugged in for a while
     coordinator._last_command_at = clock.t - 200
     assert coordinator._errors_matter() is True  # within 5 minutes of a command
     clock.t += 120
     assert coordinator._errors_matter() is False
+
+
+def test_plugging_in_opens_the_error_stream_for_5_minutes(setup):
+    module, coordinator, clock = setup
+    coordinator._last_command_at = clock.t - 1000
+    coordinator._idle_interval, coordinator._active_interval = 600.0, 120.0
+    coordinator.update_interval = None
+    plugged = module.PolestarVehicleData(
+        battery=SimpleNamespace(is_charging=True, charger_connection_status=SimpleNamespace(name="CONNECTED"))
+    )
+    for data, waited, listening in (
+        (module.PolestarVehicleData(), 0, False), (plugged, 60, True), (plugged, 200, True), (plugged, 100, False),
+        (module.PolestarVehicleData(), 60, False), (plugged, 60, True),  # plugged in again
+    ):
+        clock.t += waited
+        coordinator.data = data
+        coordinator._adapt_poll_interval(data)
+        assert coordinator._errors_matter() is listening
+    assert coordinator.charging_error_listener()["reason"] == "just plugged in"
 
 
 def test_odometer_climate_and_air_purification_wait_while_driving(setup):
@@ -322,7 +340,7 @@ def test_diagnostics_count_pushed_updates_and_say_why_errors_are_listened_for(se
         asyncio.run(coordinator._async_run_stream("battery", stream))
     assert coordinator.stream_counts["battery"] == {"readings": 3, "pushed_updates": 2}
     assert coordinator.charging_error_listener() == {
-        "listening": False, "reason": "waiting: unplugged and no recent command"
+        "listening": False, "reason": "waiting: no plug-in or command in the last 5 min"
     }
 
 

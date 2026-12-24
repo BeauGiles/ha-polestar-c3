@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import asyncio
+
 from .auth import AuthManager, FileTokenStore, TokenStore
 from .connection import GrpcConnection
 from .naming import model_from_slug
@@ -92,10 +94,7 @@ class PolestarApi:
             for info in infos
         ]
         for vehicle in vehicles:
-            vehicle.internet_activation = await get_internet_activation(token, vehicle.vin)
-            vehicle.order_specification = await get_order_specification(token, vehicle.vin)
-            vehicle.service_plan = await get_service_plan(token, vehicle.vin)
-            vehicle.car_images = await _car_images(token, vehicle)
+            await _add_app_details(token, vehicle)
         return vehicles
 
     async def async_enrich_vehicle(self, vehicle: Vehicle) -> None:
@@ -116,10 +115,7 @@ class PolestarApi:
             vehicle.structure_week = vehicle.structure_week or found.structure_week
             vehicle.is_primary_driver = found.is_primary_driver
             vehicle.is_bst_edition = found.is_bst_edition
-        vehicle.internet_activation = await get_internet_activation(token, vehicle.vin)
-        vehicle.order_specification = await get_order_specification(token, vehicle.vin)
-        vehicle.service_plan = await get_service_plan(token, vehicle.vin)
-        vehicle.car_images = await _car_images(token, vehicle)
+        await _add_app_details(token, vehicle)
 
     async def async_refresh_service_plan(self, vehicle: Vehicle) -> None:
         """Read the car's service plan again (it changes rarely; Home Assistant asks every 3 days)."""
@@ -151,6 +147,18 @@ class PolestarApi:
 
     async def __aexit__(self, *exc: object) -> None:
         await self.close()
+
+
+async def _add_app_details(token: str, vehicle: Vehicle) -> None:
+    """Read the activation, order, service plan and pictures together. Every lookup fails soft."""
+    (
+        vehicle.internet_activation, vehicle.order_specification, vehicle.service_plan, vehicle.car_images,
+    ) = await asyncio.gather(
+        get_internet_activation(token, vehicle.vin),
+        get_order_specification(token, vehicle.vin),
+        get_service_plan(token, vehicle.vin),
+        _car_images(token, vehicle),
+    )
 
 
 async def _car_images(token: str, vehicle: Vehicle) -> dict[str, str] | None:
