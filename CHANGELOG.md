@@ -6,6 +6,10 @@ Dates are 2026.
 
 ## Unreleased
 
+### Added
+
+- **Target SoC** has a `pending_target` attribute while the car hasn't confirmed a new target yet. It is left out the rest of the time. Not seen on a real car yet.
+
 ### Changed
 
 - The climate [Live Activity](docs/live-activities.md) example shows the target temperature (`Heating to 22°C`) and a flame, snowflake or fan to match what the car is doing, and refreshes when that changes. It no longer shows what started the climate.

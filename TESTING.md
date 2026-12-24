@@ -10,6 +10,7 @@ These need only an XC40 Recharge or a Polestar 2, and will be ticked off first.
 
 | Feature | How to check |
 |---|---|
+| `pending_target` on Target SoC | While the car is asleep, change the charge limit in the app or Home Assistant, then press Refresh. The attribute should show the new limit until the car takes it, then go away. |
 | A refused timer delete shows an error | Delete a timer calendar event while the car is offline. Home Assistant should show an error, not success. |
 | Time to charge for trip, time to minimum SoC | Plan a trip in the car that needs a charge stop (for example with Google Maps sending you to a DC fast charger), or set a minimum SoC on a charge location. Note when each sensor gets a value. The Volvo app added "how long to charge before you can continue" for the EX90 and ES90 (6.9.0), so newer cars may be the only ones that send it. If it stays at 0 for the whole trip, treat it as not supported on that car, not as a bug. |
 

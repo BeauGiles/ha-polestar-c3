@@ -35,6 +35,14 @@ class PolestarNumberDescription(NumberEntityDescription):
     attrs_fn: Callable[[PolestarCoordinator], dict[str, Any]] | None = None
 
 
+def _target_soc_attributes(target: Any) -> dict[str, Any]:
+    """When and by whom the target was changed, and ``pending_target`` while the car hasn't confirmed a new one."""
+    attrs = updated_at_attributes(getattr(target, "updated_at", 0), getattr(target, "source", ""))
+    if pending := getattr(target, "pending_level", None):
+        attrs["pending_target"] = pending
+    return attrs
+
+
 NUMBERS: tuple[PolestarNumberDescription, ...] = (
     PolestarNumberDescription(
         key="target_soc",
@@ -46,9 +54,7 @@ NUMBERS: tuple[PolestarNumberDescription, ...] = (
         native_step=10,
         value_fn=lambda c: c.data.target_soc.target_level if c.data and c.data.target_soc else None,
         set_fn=lambda c, val: c.async_set_target_soc(int(val)),
-        attrs_fn=lambda c: updated_at_attributes(getattr(c.data.target_soc, "updated_at", 0), getattr(c.data.target_soc, "source", ""))
-        if c.data
-        else {},
+        attrs_fn=lambda c: _target_soc_attributes(c.data.target_soc) if c.data else {},
     ),
     PolestarNumberDescription(
         key="amp_limit",
