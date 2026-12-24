@@ -33,3 +33,29 @@ def test_ota_is_used_only_without_a_car_record_version(monkeypatch):
     assert _cache(module, None, done) == "5.2.16"
     pending = CarSoftwareInfo(new_sw_version="5.2.16", state=SoftwareState.DOWNLOAD_READY)
     assert _cache(module, None, pending, cached="5.1.9") == "5.1.9"
+
+
+def test_the_device_page_never_shows_the_offered_version(monkeypatch):
+    import sys
+
+    _load(monkeypatch, FakeRegistry())
+    entity = sys.modules["_polestar_unsupported_under_test.entity"]
+    monkeypatch.setattr(entity, "DeviceInfo", dict)
+    offered = SimpleNamespace(software=CarSoftwareInfo(new_sw_version="4.3.0", state=SoftwareState.DOWNLOAD_READY))
+    car = SimpleNamespace(vin="TESTVIN0000123456", model_name="Polestar 4", model_year="2026")
+    for installed in (None, "4.2.11"):
+        holder = SimpleNamespace(_vehicle=car, coordinator=SimpleNamespace(installed_version_cache=installed, data=offered))
+        assert entity.PolestarEntity.device_info.fget(holder)["sw_version"] == installed
+
+
+def test_a_downloaded_or_scheduled_update_can_be_installed():
+    # Home Assistant refuses Install while an update is in progress.
+    import ast
+    from pathlib import Path
+
+    source = (Path(__file__).parents[1] / "custom_components/polestar/update.py").read_text()
+    states = next(node.value for node in ast.parse(source).body
+                  if isinstance(node, ast.Assign) and node.targets[0].id == "_IN_PROGRESS_STATES")
+    assert {item.attr for item in states.elts} == {
+        "DOWNLOAD_STARTED", "INSTALLATION_INITIATED", "INSTALLATION_STARTED", "INSTALLATION_SCHEDULE_TRIGGERED",
+    }

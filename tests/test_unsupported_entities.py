@@ -842,26 +842,23 @@ def _loop_coordinator(monkeypatch, mode):
 
 @pytest.mark.asyncio
 async def test_availability_loop_checks_every_interval_while_driving(monkeypatch):
-    import asyncio
-
     coordinator, calls = _loop_coordinator(monkeypatch, "DRIVING")
 
     async def fake_refresh(*attrs):
         calls.append(attrs)
+        if len(calls) == 2:
+            raise OSError  # a failed read doesn't end the loop
         if len(calls) == 3:
             raise asyncio.CancelledError
 
     coordinator.async_request_attrs_refresh = fake_refresh
     with pytest.raises(asyncio.CancelledError):
-        await coordinator._async_availability_loop(interval=0.001, limits_every=3600)
-    # The charge limits only on the first pass; usage mode every pass.
-    assert calls == [("availability", "target_soc", "amp_limit"), ("availability",), ("availability",)]
+        await coordinator._async_availability_loop(interval=0.001)
+    assert calls == [("availability",)] * 3
 
 
 @pytest.mark.asyncio
 async def test_availability_loop_leaves_usage_mode_to_a_delivering_stream(monkeypatch):
-    import asyncio
-
     coordinator, calls = _loop_coordinator(monkeypatch, "DRIVING")
     stream = asyncio.create_task(asyncio.sleep(3600))
     coordinator._stream_tasks["availability"] = stream
@@ -869,18 +866,15 @@ async def test_availability_loop_leaves_usage_mode_to_a_delivering_stream(monkey
 
     async def fake_refresh(*attrs):
         calls.append(attrs)
-        if len(calls) == 2:
-            raise asyncio.CancelledError
 
     coordinator.async_request_attrs_refresh = fake_refresh
-    task = asyncio.create_task(coordinator._async_availability_loop(interval=0.001, limits_every=0.002))
-    try:
-        with pytest.raises(asyncio.CancelledError):
-            await task
-    finally:
-        stream.cancel()
-    # The stream covers usage mode: only the charge limits are read.
-    assert calls == [("target_soc", "amp_limit"), ("target_soc", "amp_limit")]
+    task = asyncio.create_task(coordinator._async_availability_loop(interval=0.001))
+    await asyncio.sleep(0.03)
+    assert calls == [] and not task.done()
+    stream.cancel()  # the stream is down: now it is read here
+    await asyncio.sleep(0.03)
+    assert calls and set(calls) == {("availability",)}
+    task.cancel()
 
 
 def test_usage_mode_is_streamed(monkeypatch):
@@ -889,48 +883,49 @@ def test_usage_mode_is_streamed(monkeypatch):
 
 
 @pytest.mark.asyncio
-async def test_availability_loop_sleeps_while_parked_until_a_stream_shows_activity(monkeypatch):
-    import asyncio
-
+async def test_availability_loop_reads_nothing_while_parked_until_a_stream_shows_activity(monkeypatch):
     coordinator, calls = _loop_coordinator(monkeypatch, "ABANDONED")
-    woke = asyncio.Event()
 
     async def fake_refresh(*attrs):
         calls.append(attrs)
-        if "availability" in attrs:
-            woke.set()
-            raise asyncio.CancelledError
 
     coordinator.async_request_attrs_refresh = fake_refresh
-    task = asyncio.create_task(coordinator._async_availability_loop(interval=0.001, limits_every=3600))
-    await asyncio.sleep(0.05)
-    # Parked: only the charge limits were read, and the loop is waiting.
-    assert calls == [("target_soc", "amp_limit")] and not task.done()
+    task = asyncio.create_task(coordinator._async_availability_loop(interval=0.001))
+    await asyncio.sleep(0.03)
     coordinator._note_activity("battery")  # charging updates don't count as activity
-    await asyncio.sleep(0.05)
-    assert len(calls) == 1
+    await asyncio.sleep(0.03)
+    assert calls == [] and not task.done()
     coordinator._note_activity("exterior")  # unlocked or a door opened
-    await asyncio.wait_for(woke.wait(), timeout=1)
-    assert calls[-1] == ("availability",)
-    with pytest.raises(asyncio.CancelledError):
-        await task
+    await asyncio.sleep(0.03)
+    assert calls[0] == ("availability",)
+    task.cancel()
 
 
 @pytest.mark.asyncio
-async def test_availability_loop_rereads_the_charge_limits_when_due_while_parked(monkeypatch):
-    import asyncio
+async def test_the_availability_loop_starts_though_the_first_poll_started_the_streams(monkeypatch):
+    module, _ = _load(monkeypatch, FakeRegistry())
+    coordinator = _coordinator(module, SimpleNamespace(vin="VIN"))
+    started = []
 
-    coordinator, calls = _loop_coordinator(monkeypatch, "ABANDONED")
+    async def run_stream(attr, method):
+        started.append(attr)
+        await asyncio.sleep(3600)
 
-    async def fake_refresh(*attrs):
-        calls.append(attrs)
-        if len(calls) == 2:
-            raise asyncio.CancelledError
+    async def loop():
+        started.append("availability loop")
+        await asyncio.sleep(3600)
 
-    coordinator.async_request_attrs_refresh = fake_refresh
-    with pytest.raises(asyncio.CancelledError):
-        await coordinator._async_availability_loop(interval=0.001, limits_every=0.01)
-    assert calls == [("target_soc", "amp_limit")] * 2
+    coordinator._STREAMS = {"battery": "watch", "exterior": "watch"}
+    coordinator.vehicle.watch = object()
+    coordinator._live_updates, coordinator._availability_task = True, None
+    coordinator._unsupported_streams = set()
+    coordinator._async_run_stream, coordinator._async_availability_loop = run_stream, loop
+    await coordinator._restart_dead_streams()  # as the first poll does
+    await coordinator.async_start_streams()
+    await asyncio.sleep(0)
+    assert started == ["battery", "exterior", "availability loop"]  # each once
+    for task in (*coordinator._stream_tasks.values(), coordinator._availability_task):
+        task.cancel()
 
 
 def test_inactive_counts_as_parked_not_in_use(monkeypatch):
@@ -1183,3 +1178,44 @@ def test_routine_lines_stay_out_of_the_event_history(monkeypatch):
     coordinator._event("%s stream: routine", "battery", keep=False)
     coordinator._event("%s stream: unusual", "battery")
     assert [line.split(" ", 1)[1] for line in coordinator.events.lines()] == ["battery stream: unusual"]
+
+
+def test_charge_location_refusals_are_raised_and_recorded(monkeypatch):
+    from polestar_api.codec import encode
+    from polestar_api.exceptions import ApiError
+    from polestar_api.services import charge_location
+
+    status = {"status": (1, "int32")}
+    assert charge_location._check_status(encode(status, {"status": 1})) == 1
+    assert charge_location._check_status(b"") == 0  # no status: let through
+    with pytest.raises(ApiError, match="rejected"):
+        charge_location._check_status(encode(status, {"status": 2}))
+
+    module, _ = _load(monkeypatch, FakeRegistry())
+    sent = []
+
+    async def alias(location_id, value):
+        sent.append(("alias", value))
+        return 0
+
+    async def amps(location_id, value):
+        sent.append(("amps", value))
+        raise ApiError("Polestar rejected the change", status_code=2)
+
+    async def not_reached(location_id, value):
+        raise AssertionError
+
+    coordinator = _coordinator(module, SimpleNamespace(
+        vin="VIN", update_charge_location_alias=alias, update_charge_location_amp_limit=amps,
+        update_charge_location_min_soc=not_reached, update_charge_location_optimised=not_reached,
+    ))
+    coordinator.data = module.PolestarVehicleData(charge_locations=[_location("home", "Home")])
+    coordinator.async_update_listeners = lambda: None
+    refreshes = []
+    coordinator._schedule_background_refresh = lambda *attrs: refreshes.append(attrs)
+    with pytest.raises(module.HomeAssistantError, match="rejected the change"):
+        asyncio.run(coordinator.async_update_charge_location(location_id="home", alias="House", amp_limit=10))
+    assert sent == [("alias", "House"), ("amps", 10)]
+    last = coordinator.data.last_command
+    assert (last.command, last.result) == ("Update charge location", "failed")
+    assert refreshes == [("charge_locations", "current_charge_location")]  # the name did change

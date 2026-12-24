@@ -163,29 +163,32 @@ class PolestarParkingClimateTimerCalendar(ClimateTimerSlotEntity, PolestarEntity
         weekdays = {day.value - 1 for day in timer.weekdays if day.value > 0}
         rrule = _timer_rrule(timer)
 
+        # A one-off timer runs once, on the next of its days from now, whatever range is being shown.
+        search_from = start_date if timer.repeat else dt_util.now()
         events: list[CalendarEvent] = []
-        current_date = start_date.astimezone(timezone).date()
+        current_date = search_from.astimezone(timezone).date()
         last_date = end_date.astimezone(timezone).date()
         while current_date <= last_date:
             if weekdays and current_date.weekday() not in weekdays:
                 current_date += timedelta(days=1)
                 continue
             event_start = datetime.combine(current_date, event_time)
-            if not weekdays and event_start < start_date:
+            if not weekdays and event_start < search_from:
                 current_date += timedelta(days=1)
                 continue
             if event_start > end_date:
                 break
-            if event_start >= start_date:
-                events.append(
-                    CalendarEvent(
-                        summary=climate_timer_name(timer, self._slot, self._max_timers),
-                        start=event_start,
-                        end=event_start + timedelta(minutes=1),
-                        uid=timer.timer_id,
-                        rrule=rrule,
+            if event_start >= search_from:
+                if event_start >= start_date:
+                    events.append(
+                        CalendarEvent(
+                            summary=climate_timer_name(timer, self._slot, self._max_timers),
+                            start=event_start,
+                            end=event_start + timedelta(minutes=1),
+                            uid=timer.timer_id,
+                            rrule=rrule,
+                        )
                     )
-                )
                 if not timer.repeat:
                     break
             current_date += timedelta(days=1)

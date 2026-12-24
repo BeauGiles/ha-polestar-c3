@@ -12,6 +12,13 @@ Dates are 2026.
 - When Polestar's servers don't reply to a settings read, **Target SoC**, the charging current limit, the charging schedule and the climate timers keep their last value. They used to change to 0, off or none until the next good read.
 - Changing two parts of the charging schedule quickly, such as the start and then the stop time, keeps both. The second change used to send the old value of the first one again. The same goes for the climate timer settings (temperature, seat and steering wheel heating, battery preconditioning).
 - For the first 5 minutes after the computer running Home Assistant starts up, the live streams no longer reconnect as if a command had just been sent. It only cost a few extra requests.
+- How the car is being used is read every minute while you use the car and its live stream is down, as intended. It never started unless live updates were turned off. **Target SoC** and the charging current limit now follow the **Settings check interval** option with live updates off too.
+- **Last command** shows `failed` when a command is lost to a dropped connection or a failed sign-in, and when a climate timer change gets no reply. It used to show nothing for the first and `success` for the second. Climate timer settings changes are recorded as well.
+- A change to a saved charge location that Polestar refuses is reported as an error and in **Last command**. It used to look like it had worked.
+- The device page no longer shows an offered software version as installed when the installed one isn't known.
+- Smart charging shows as charging, in **Charging**, the charging switch and how often updates are read. Paused smart charging still doesn't. Not seen on a real car yet.
+- A climate timer that runs once shows on its calendar only on the day it runs. It used to appear in every week.
+- An update that is downloaded or scheduled can be installed from Home Assistant, which refused because it counted as already in progress.
 
 ## 0.7.3b8 (24 December)
 

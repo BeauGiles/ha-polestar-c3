@@ -114,14 +114,7 @@ class PolestarEntity(CoordinatorEntity[PolestarCoordinator]):
             # "Polestar 2 (2026)", like Volvo C3's "XC40 (2023)".
             model=f"{v.model_name} ({v.model_year})" if v.model_name and v.model_year else v.model_name,
             serial_number=v.vin,
-            sw_version=(
-                self.coordinator.installed_version_cache
-                or (
-                    self.coordinator.data.software.new_sw_version
-                    if self.coordinator.data and self.coordinator.data.software
-                    else None
-                )
-            ),
+            sw_version=self.coordinator.installed_version_cache,  # never the offered update's
         )
 
 

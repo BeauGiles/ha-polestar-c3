@@ -10,6 +10,7 @@ from grpclib.exceptions import GRPCError
 
 from .. import grpc as grpc_call
 from ..codec import decode, decode_packed_varints, encode
+from ..exceptions import ApiError
 from ..models.common import Weekday
 from ..models.charge_location import (
     ChargeLocation,
@@ -25,6 +26,22 @@ if TYPE_CHECKING:
 
 _LOGGER = logging.getLogger(__name__)
 _STREAM_TIMEOUT = 10.0
+
+
+# Why a change was refused (field 1 of the reply). 1 is success; 0 or a number not listed is let through.
+_REFUSALS = {
+    2: "Polestar rejected the change",
+    3: "Polestar's charging service had an internal error",
+    4: "Polestar could not find that charge location",
+}
+
+
+def _check_status(data: bytes) -> int:
+    """The status of a change; raises ``ApiError`` when it was refused."""
+    status = decode(data, {1: ("status", "int32")}).get("status", 0)
+    if status in _REFUSALS:
+        raise ApiError(_REFUSALS[status], status_code=status)
+    return status
 
 
 def _decode_daily_time(data: bytes) -> tuple[int, int]:
@@ -232,10 +249,8 @@ class ChargeLocationServiceClient:
             wrap_chronos(self._vin, payload),
             metadata=metadata,
         )
-        raw = decode(data, {
-            1: ("status", "int32"),
-            3: ("location", "message"),
-        })
+        _check_status(data)
+        raw = decode(data, {3: ("location", "message")})
         if raw.get("location"):
             return _decode_charge_location(raw["location"])
         return None
@@ -251,8 +266,7 @@ class ChargeLocationServiceClient:
             self._connection.channel, f"{self._svc}/UpdateAlias",
             wrap_chronos(self._vin, payload), metadata=metadata,
         )
-        raw = decode(data, {1: ("status", "int32")})
-        return raw.get("status", 0)
+        return _check_status(data)
 
     async def update_amp_limit(self, location_id: str, amp_limit: int) -> int:
         """Update a charge location's amp limit. Returns status code."""
@@ -265,8 +279,7 @@ class ChargeLocationServiceClient:
             self._connection.channel, f"{self._svc}/UpdateAmpLimit",
             wrap_chronos(self._vin, payload), metadata=metadata,
         )
-        raw = decode(data, {1: ("status", "int32")})
-        return raw.get("status", 0)
+        return _check_status(data)
 
     async def update_minimum_soc(self, location_id: str, minimum_soc: int) -> int:
         """Update a charge location's minimum SOC. Returns status code."""
@@ -279,8 +292,7 @@ class ChargeLocationServiceClient:
             self._connection.channel, f"{self._svc}/UpdateMinimumSoc",
             wrap_chronos(self._vin, payload), metadata=metadata,
         )
-        raw = decode(data, {1: ("status", "int32")})
-        return raw.get("status", 0)
+        return _check_status(data)
 
     async def update_optimised_charging(self, location_id: str, enabled: bool) -> int:
         """Enable or disable optimised charging at a location. Returns status code."""
@@ -293,8 +305,7 @@ class ChargeLocationServiceClient:
             self._connection.channel, f"{self._svc}/UpdateOptimizedSetting",
             wrap_chronos(self._vin, payload), metadata=metadata,
         )
-        raw = decode(data, {1: ("status", "int32")})
-        return raw.get("status", 0)
+        return _check_status(data)
 
     async def delete_location(self, location_id: str) -> int:
         """Delete a saved charge location. Returns status code."""
@@ -310,5 +321,4 @@ class ChargeLocationServiceClient:
             wrap_chronos(self._vin, payload),
             metadata=metadata,
         )
-        raw = decode(data, {1: ("status", "int32")})
-        return raw.get("status", 0)
+        return _check_status(data)
