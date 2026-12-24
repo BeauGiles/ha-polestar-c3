@@ -269,7 +269,10 @@ car's own `runtime_left_minutes` stays at the full duration while it runs, so it
 only the fallback. The message says what the car is doing (the **Climate action**
 sensor) with the target temperature, then the outside temperature, for example
 `Heating to 22°C · 13°C outside`. The icon is a flame for heating, a snowflake for
-cooling and a fan otherwise. To show what started it as well, add the switch's
+cooling and a fan otherwise. Until the car says what it is doing, which can take
+15 seconds or so, it says `Starting climate` with no countdown. On the iOS lock
+screen the countdown takes the place of the message, so `critical_text` has the
+target temperature too (`Heat 22°C`). To show what started it as well, add the switch's
 `start_reason` attribute to the message. It needs
 Polestar C3 0.7.0 or later; with an older version, use `binary_sensor.polestar_2_abc123_climate_active`
 and `sensor.polestar_2_abc123_climate_time_remaining` instead.
@@ -397,13 +400,24 @@ actions:
               finish: "{{ ends if ends > 0 else (now().timestamp() + mins_attr * 60) | int }}"
               climate_action: "{{ states('sensor.polestar_2_abc123_climate_action') }}"
               target: "{{ state_attr('switch.polestar_2_abc123_climate', 'target_temperature') | float(none) }}"
+              starting: >-
+                {{ ends == 0 and climate_action not in ['heating', 'cooling', 'ventilating']
+                   and (now() - states.switch.polestar_2_abc123_climate.last_changed).total_seconds() < 120 }}
               doing: >-
                 {% if climate_action in ['heating', 'cooling'] %}
                   {{ climate_action | capitalize }}{{ ' to ' ~ (target | round(0) | int) ~ '°C' if target is not none else '' }}
                 {% elif climate_action == 'ventilating' %}
                   Ventilating
+                {% elif starting %}
+                  Starting climate
                 {% else %}
                   Pre-conditioning
+                {% endif %}
+              short: >-
+                {% if starting %}
+                  Starting
+                {% else %}
+                  {{ {'heating': 'Heat', 'cooling': 'Cool', 'ventilating': 'Fan'}.get(climate_action, 'A/C') }}{{ ' ' ~ (target | round(0) | int) ~ '°C' if climate_action in ['heating', 'cooling'] and target is not none else '' }}
                 {% endif %}
               outside: "{{ states('sensor.polestar_2_abc123_outside_temperature') | float(none) }}"
           - repeat:
@@ -419,8 +433,8 @@ actions:
                     data:
                       tag: polestar-climate
                       live_update: true
-                      critical_text: "{{ {'heating': 'Heat', 'cooling': 'Cool', 'ventilating': 'Fan'}.get(climate_action, 'A/C') }}"
-                      chronometer: "{{ finish > now().timestamp() }}"
+                      critical_text: "{{ short }}"
+                      chronometer: "{{ not starting and finish > now().timestamp() }}"
                       when: "{{ finish }}"
                       when_relative: false
                       notification_icon: "{{ {'heating': 'mdi:fire', 'cooling': 'mdi:snowflake'}.get(climate_action, 'mdi:fan') }}"
