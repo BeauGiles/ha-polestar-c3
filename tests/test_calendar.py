@@ -43,6 +43,10 @@ class FakeCoordinator:
         self.vehicle = SimpleNamespace(vin="TESTVIN123")
         self.data = SimpleNamespace(climate_timers=list(timers))
         self.set_timers: list[ParkingClimateTimer] = []
+        self.finished: frozenset[str] = frozenset()
+
+    def finished_climate_timers(self) -> frozenset[str]:
+        return self.finished
 
     async def async_set_climate_timer(self, timer: ParkingClimateTimer) -> int:
         self.set_timers.append(timer)
@@ -209,3 +213,14 @@ def test_a_one_off_timer_shows_only_on_its_next_day(monkeypatch, repeat):
     ]
     assert shown == ([[7, 10], [14, 17], [21, 24], [28, 31], [4, 7]] if repeat else [[], [], [], [28], []])
     assert entity.event.start.day == 28
+
+
+def test_a_one_off_timer_that_has_run_has_no_event(monkeypatch):
+    calendar = _load_calendar(monkeypatch)
+    calendar.dt_util.now = lambda: datetime(2026, 12, 24, 7, 1, tzinfo=timezone.utc)
+    timer = ParkingClimateTimer(timer_id="a", index=0, ready_at_hour=7, activated=True, weekdays=(Weekday.THURSDAY,))
+    coordinator = FakeCoordinator((timer,))
+    entity = calendar.PolestarParkingClimateTimerCalendar(coordinator, 0)
+    assert entity.event.start.day == 31
+    coordinator.finished = frozenset({"a"})  # the car hasn't switched it off yet
+    assert entity.event is None

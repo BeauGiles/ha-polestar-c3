@@ -157,6 +157,8 @@ class PolestarParkingClimateTimerCalendar(ClimateTimerSlotEntity, PolestarEntity
         timer = self.timer
         if timer is None or not timer.activated:
             return []
+        if timer.timer_id in self.coordinator.finished_climate_timers():
+            return []  # it has run; the car hasn't switched it off yet
 
         timezone = dt_util.DEFAULT_TIME_ZONE
         event_time = dt_time(hour=timer.ready_at_hour, minute=timer.ready_at_minute, tzinfo=timezone)

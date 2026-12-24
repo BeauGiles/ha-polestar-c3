@@ -500,6 +500,7 @@ def test_next_climate_timer_is_the_earliest_switched_on_one(utils):
     when, timer = utils.next_climate_timer(timers, thursday_noon.replace(hour=23), tz)
     assert (when.strftime("%a %H:%M"), timer.timer_id) == ("Fri 07:00", "c")
     assert utils.next_climate_timer([], thursday_noon, tz) is None
+    assert utils.next_climate_timer(timers, thursday_noon.replace(hour=23), tz, frozenset({timer.timer_id}))[1] != timer
     assert utils.climate_timer_in_slot(types.SimpleNamespace(climate_timers=timers), 2).timer_id == "c"
     assert utils.climate_timer_in_slot(None, 0) is None
 

@@ -78,6 +78,7 @@ from .const import (
     STREAM_RETRY_DELAY,
 )
 from .climate_start import ClimateStartWatch, never_started_reason
+from .one_off_timers import OneOff, OneOffTimers
 from .sent_setting import sent_setting
 from .trips import TripWatch
 from .utils import (
@@ -499,6 +500,7 @@ class PolestarCoordinator(DataUpdateCoordinator[PolestarVehicleData]):
         # Climate timers option (off by default): with it off the timers aren't read and their entities are hidden.
         self.climate_timers = bool(entry.options.get(CONF_CLIMATE_TIMERS, False))
         self._disabled_fetches: frozenset[str] = frozenset() if self.climate_timers else _CLIMATE_TIMER_FETCHES
+        self.one_off_timers = OneOffTimers()
         self._post_trip_until = 0.0
         self._was_driving = False
         self._car_record_read_at = time.monotonic()  # read at setup, before the coordinator exists
@@ -2474,6 +2476,19 @@ class PolestarCoordinator(DataUpdateCoordinator[PolestarVehicleData]):
         self._record_command(name, "success")
         return status
 
+    def finished_climate_timers(self) -> frozenset[str]:
+        """One-off timers that have run but still say they are on, until the car switches them off."""
+        now = dt_util.now().astimezone(dt_util.DEFAULT_TIME_ZONE)
+        self.one_off_timers.update(
+            (
+                OneOff(t.timer_id, t.ready_at_hour, t.ready_at_minute, frozenset(int(d) - 1 for d in t.weekdays if d))
+                for t in (self.data.climate_timers if self.data else ())
+                if t.activated and not t.repeat
+            ),
+            now,
+        )
+        return self.one_off_timers.finished(now)
+
     def has_read(self, attr: str) -> bool:
         """Whether ``attr`` has been read from the car since the integration started."""
         return attr in self._fetch_times()
@@ -2527,6 +2542,8 @@ class PolestarCoordinator(DataUpdateCoordinator[PolestarVehicleData]):
         self._require_climate_timers("set")
         self.check_climate_timer_allowed(timer)
         status = await self._record_timer_change(name, self.vehicle.set_climate_timer(timer))
+        if timer.activated:
+            self.one_off_timers.forget(timer.timer_id)
         if getattr(self, "climate_timer_slots", None) == 1:
             sent = replace(timer, index=0, sync_status="pending")
             self._pending_climate_timer = (sent, time.monotonic() + _CLIMATE_TIMER_PENDING_TTL)
