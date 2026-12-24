@@ -7,6 +7,7 @@ from typing import TYPE_CHECKING
 
 from .. import grpc as grpc_call
 from ..codec import decode, encode
+from ..exceptions import NetworkError
 from ..models.charging import AmpLimitResponse
 from ..models.common import (
     CHRONOS_SUCCESS_STATES,
@@ -60,7 +61,7 @@ class AmpLimitServiceClient:
         except TimeoutError:
             pass
         if data is None:
-            return AmpLimitResponse()
+            raise NetworkError("no reply to the amp limit read")
         return self._parse(data)
 
     async def set(self, amperage: int) -> AmpLimitResponse:

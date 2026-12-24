@@ -301,30 +301,33 @@ class PolestarTimerSettingsSelect(OptimisticStateMixin, PolestarEntity, SelectEn
                 real_value = seat.rear_right.name.lower()
         return self._resolve_optimistic(real_value)
 
-    async def async_select_option(self, option: str) -> None:
-        settings = self._settings
-        if settings is None:
-            return
+    def _with_option(self, settings: ParkingClimateTimerSettings, option: str) -> ParkingClimateTimerSettings:
+        """``settings`` with this entity's one changed to ``option``."""
         key = self.entity_description.key
         if key == "timer_battery_preconditioning":
-            updated = replace(settings, battery_preconditioning=_BATTERY_PRECONDITIONING_MAP[option])
-        elif key == "timer_steering_wheel":
-            updated = replace(settings, steering_wheel_heating=_HEATING_MAP[option])
+            return replace(settings, battery_preconditioning=_BATTERY_PRECONDITIONING_MAP[option])
+        heating = _HEATING_MAP[option]
+        if key == "timer_steering_wheel":
+            return replace(settings, steering_wheel_heating=heating)
+        seat = settings.seat_heating
+        if key == "timer_front_left_seat":
+            seat = replace(seat, front_left=heating)
+        elif key == "timer_front_right_seat":
+            seat = replace(seat, front_right=heating)
+        elif key == "timer_rear_left_seat":
+            seat = replace(seat, rear_left=heating)
         else:
-            heating = _HEATING_MAP[option]
-            seat = settings.seat_heating
-            if key == "timer_front_left_seat":
-                seat = replace(seat, front_left=heating)
-            elif key == "timer_front_right_seat":
-                seat = replace(seat, front_right=heating)
-            elif key == "timer_rear_left_seat":
-                seat = replace(seat, rear_left=heating)
-            else:
-                seat = replace(seat, rear_right=heating)
-            updated = replace(settings, seat_heating=seat)
+            seat = replace(seat, rear_right=heating)
+        return replace(settings, seat_heating=seat)
+
+    async def async_select_option(self, option: str) -> None:
+        if self._settings is None:
+            return
         self._set_optimistic(option)
         try:
-            await self.coordinator.async_set_climate_timer_settings(updated)
+            await self.coordinator.async_change_climate_timer_settings(
+                lambda settings: self._with_option(settings, option)
+            )
         except Exception:
             self._clear_optimistic()
             raise

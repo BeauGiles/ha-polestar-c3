@@ -8,7 +8,7 @@ from typing import TYPE_CHECKING
 
 from .. import grpc as grpc_call
 from ..codec import decode, decode_packed_varints, encode, encode_message, encode_packed_varints
-from ..exceptions import ApiError
+from ..exceptions import ApiError, NetworkError
 from ..models.common import Weekday
 from ..models.climatization import HeatingIntensity
 from ..models.parking_climate_timer import (
@@ -282,7 +282,7 @@ class ParkingClimateTimerServiceClient:
                     return _merge_timers_response(data)
         except TimeoutError:
             pass
-        return []
+        raise NetworkError("no reply to the climate timers read")
 
     async def set_timer(self, timer: ParkingClimateTimer) -> int:
         """Create or update a parking climate timer."""
@@ -337,7 +337,7 @@ class ParkingClimateTimerServiceClient:
                     return _decode_timer_settings_response(data)
         except TimeoutError:
             pass
-        return ParkingClimateTimerSettings()
+        raise NetworkError("no reply to the climate timer settings read")
 
     async def set_timer_settings(self, settings: ParkingClimateTimerSettings) -> int:
         """Set the default climate settings for parking climate timers."""

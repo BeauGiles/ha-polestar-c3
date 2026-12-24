@@ -8,6 +8,9 @@ Dates are 2026.
 
 ### Fixed
 
+- An outage at Polestar's sign-in service no longer asks you to sign in again or stops updates. The last readings are kept, and it tries again by itself. You are still asked when the sign-in is refused or needs another step.
+- When Polestar's servers don't reply to a settings read, **Target SoC**, the charging current limit, the charging schedule and the climate timers keep their last value. They used to change to 0, off or none until the next good read.
+- Changing two parts of the charging schedule quickly, such as the start and then the stop time, keeps both. The second change used to send the old value of the first one again. The same goes for the climate timer settings (temperature, seat and steering wheel heating, battery preconditioning).
 - For the first 5 minutes after the computer running Home Assistant starts up, the live streams no longer reconnect as if a command had just been sent. It only cost a few extra requests.
 
 ## 0.7.3b8 (24 December)
