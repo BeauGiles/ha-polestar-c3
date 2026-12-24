@@ -357,10 +357,11 @@ _FETCH_ATTRS: tuple[tuple[str, str], ...] = (
 )
 # Streams that are silent while all is well (the error stream): no data for hours is normal, not a dead stream.
 _QUIET_STREAMS = frozenset({"charging_error"})
-# Charging errors: listened for while plugged in, or for this long after a command (2 or 3 connections of about
+# Charging errors: listened for this long after plugging in and after a command (2 or 3 connections of about
 # 2 minutes). The backend sends an error only at the moment a change fails and keeps no error state, so it can't be
-# polled; listening all the time cost a resubscribe every few minutes while parked and unplugged.
-_ERRORS_AFTER_COMMAND_SECONDS = 300.0
+# polled. Listening the whole time a car was plugged in cost a resubscribe every 2 minutes (24 December: 496 requests
+# in 27 hours on an XC40, and no errors); an error after a change made in the app later in a charge shows in the app.
+_ERRORS_LISTEN_SECONDS = 300.0
 _ERRORS_RECHECK_SECONDS = 60.0  # a timer, not a request; plugging in or a command wakes it at once
 # Re-read the car record (capabilities, limits, software install time) once a day, right after an OTA install
 # completes, and when the Refresh button is pressed.
@@ -1209,6 +1210,7 @@ class PolestarCoordinator(DataUpdateCoordinator[PolestarVehicleData]):
             self._wake_streams("trip just ended")  # resubscribe the streams held while driving
         plugged_in = self._plugged_in_data(data)
         if plugged_in and not getattr(self, "_was_plugged_in", False):
+            self._plugged_in_at = time.monotonic()
             self._wake_streams("plugged in")  # start listening for charging errors
         self._was_plugged_in = plugged_in
         self._was_driving = driving_now
@@ -1540,16 +1542,13 @@ class PolestarCoordinator(DataUpdateCoordinator[PolestarVehicleData]):
 
     def charging_error_listener(self) -> dict[str, Any]:
         """For diagnostics: is the charging error stream open, and why (see _errors_matter)."""
-        if time.monotonic() - getattr(self, "_last_command_at", float("-inf")) < _ERRORS_AFTER_COMMAND_SECONDS:
+        if time.monotonic() - getattr(self, "_last_command_at", float("-inf")) < _ERRORS_LISTEN_SECONDS:
             reason = "after a command"
-        elif self._plugged_in():
-            reason = "plugged in"
+        elif self._errors_matter():
+            reason = "just plugged in"
         else:
-            reason = "waiting: unplugged and no recent command"
+            reason = "waiting: no plug-in or command in the last 5 min"
         return {"listening": bool(getattr(self, "_errors_connected", False)), "reason": reason}
-
-    def _plugged_in(self) -> bool:
-        return self._plugged_in_data(self.data)
 
     @staticmethod
     def _plugged_in_data(data: Any) -> bool:
@@ -1560,10 +1559,10 @@ class PolestarCoordinator(DataUpdateCoordinator[PolestarVehicleData]):
         )
 
     def _errors_matter(self) -> bool:
-        """Listen for charging errors only while plugged in or just after a command."""
-        if time.monotonic() - getattr(self, "_last_command_at", float("-inf")) < _ERRORS_AFTER_COMMAND_SECONDS:
+        """Listen for charging errors only just after plugging in or a command."""
+        if time.monotonic() - getattr(self, "_last_command_at", float("-inf")) < _ERRORS_LISTEN_SECONDS:
             return True
-        return self._plugged_in()
+        return time.monotonic() - getattr(self, "_plugged_in_at", float("-inf")) < _ERRORS_LISTEN_SECONDS
 
     async def _wait_until_errors_matter(self) -> None:
         """Wait until charging errors matter, re-checked on every wake and every _ERRORS_RECHECK_SECONDS.
