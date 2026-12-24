@@ -233,11 +233,11 @@ def _parse_weekdays(start: datetime, rrule: str | None) -> tuple[tuple[Weekday, 
     if not rrule:
         return ((_weekday_from_python(start.weekday()),), False)
 
+    if "UNTIL=" in rrule.upper():  # before parsing: dateutil refuses an end date that isn't in UTC
+        raise HomeAssistantError("Recurrence rules with an end date are not supported for Polestar timers")
     rule = rrulestr(rrule, dtstart=start)
     if getattr(rule, "_interval", 1) != 1:
         raise HomeAssistantError("Only interval=1 recurrence rules are supported for Polestar timers")
-    if getattr(rule, "_until", None) is not None:
-        raise HomeAssistantError("Recurrence rules with an end date are not supported for Polestar timers")
 
     count = getattr(rule, "_count", None)
     if count == 1:

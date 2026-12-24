@@ -9,6 +9,12 @@ Dates are 2026.
 ### Fixed
 
 - **Next climate timer** no longer jumps a week ahead when a timer that runs once has just run and the car hasn't switched it off yet. It showed that date until the timers were next read. The timer's calendar did the same.
+- A command that undoes the one just sent is no longer dropped. Unlocking within a few seconds of locking (or the reverse), or starting the climate or charging just after stopping it, was skipped because the car's last reading still showed the old state.
+- After a charging or air purification command, the car is read again until it reports a change, up to about two minutes. The reads stopped after the first one, so a slower change could show late.
+- A calendar event with an end date is refused with the reason, whatever way the date is written. Most gave an unknown error.
+- A software update command that fails shows a readable error, and these commands now appear in **Last command**.
+- A setup that fails partway closes its connection to Polestar before Home Assistant tries again.
+- The demo car has an odometer reading, and its charging and charge location commands work.
 
 ## 0.7.3b10 (24 December)
 

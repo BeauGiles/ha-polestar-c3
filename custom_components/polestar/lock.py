@@ -100,7 +100,9 @@ class PolestarLock(PolestarEntity, LockEntity):
         return None
 
     async def async_lock(self, **kwargs: Any) -> None:
-        if self.is_locked is True:
+        if self.is_locked is True and not self.coordinator.undone_by(
+            "Lock command failed", "Unlock command failed", "Unlock trunk command failed"
+        ):
             self.coordinator.skip_in_state("Lock command failed", "locked")
             return
         self._start_pending(True)
@@ -121,7 +123,7 @@ class PolestarLock(PolestarEntity, LockEntity):
         self.coordinator.async_refresh_exterior_after_command()
 
     async def async_unlock(self, **kwargs: Any) -> None:
-        if self.is_locked is False:
+        if self.is_locked is False and not self.coordinator.undone_by("Unlock command failed", "Lock command failed"):
             self.coordinator.skip_in_state("Unlock command failed", "unlocked")
             return
         self._start_pending(False)
@@ -163,7 +165,9 @@ class PolestarTailgateLock(PolestarLock):
         return status.lock_status == LockStatus.LOCKED
 
     async def async_unlock(self, **kwargs: Any) -> None:
-        if self.is_locked is False:
+        if self.is_locked is False and not self.coordinator.undone_by(
+            "Unlock trunk command failed", "Lock command failed"
+        ):
             self.coordinator.skip_in_state("Unlock trunk command failed", "unlocked")
             return
         self._start_pending(False)

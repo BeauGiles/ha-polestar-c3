@@ -64,6 +64,7 @@ def _lock(module, *, locked: bool | None, fail: bool = False):
         data=SimpleNamespace(exterior=exterior),
         async_run_command=run_command,
         async_refresh_exterior_after_command=lambda: None,
+        undone_by=lambda *commands: False,
         skip_in_state=lambda what, state: coordinator.skipped.append((what, state)),
         sent=[],
         skipped=[],
@@ -201,6 +202,7 @@ def _tailgate(module, lock_status, *, fail: bool = False):
         async_run_command=run_command,
         async_unlock_trunk=unlock_trunk,
         async_refresh_exterior_after_command=lambda: None,
+        undone_by=lambda *commands: False,
         skip_in_state=lambda what, state: calls.setdefault("skipped", []).append(state),
     )
     entity = module.PolestarTailgateLock(coordinator)
