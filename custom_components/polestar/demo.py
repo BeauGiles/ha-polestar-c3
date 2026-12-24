@@ -346,7 +346,7 @@ class DemoVehicle:
     async def get_odometer(self):
         from polestar_api.models.odometer import OdometerStatus
 
-        return OdometerStatus(odometer_km=12450.0)
+        return OdometerStatus(odometer_meters=12_450_000)
 
     async def get_precleaning(self) -> PreCleaningInfo:
         return PreCleaningInfo(
@@ -482,12 +482,12 @@ class DemoVehicle:
     async def start_charging(self) -> int:
         _LOGGER.info("Demo: start charging")
         self._charging = True
-        return 0
+        return 1  # success
 
     async def stop_charging(self) -> int:
         _LOGGER.info("Demo: stop charging")
         self._charging = False
-        return 0
+        return 1  # success
 
     async def start_precleaning(self) -> None:
         _LOGGER.info("Demo: start precleaning")
@@ -557,34 +557,34 @@ class DemoVehicle:
             replace(location, location_alias=alias) if location.location_id == location_id else location
             for location in self._charge_locations
         ]
-        return 0
+        return 1  # success
 
     async def update_charge_location_amp_limit(self, location_id: str, amp_limit: int) -> int:
         self._charge_locations = [
             replace(location, amp_limit=amp_limit) if location.location_id == location_id else location
             for location in self._charge_locations
         ]
-        return 0
+        return 1  # success
 
     async def update_charge_location_min_soc(self, location_id: str, minimum_soc: int) -> int:
         self._charge_locations = [
             replace(location, minimum_soc=minimum_soc) if location.location_id == location_id else location
             for location in self._charge_locations
         ]
-        return 0
+        return 1  # success
 
     async def update_charge_location_optimised(self, location_id: str, enabled: bool) -> int:
         self._charge_locations = [
             replace(location, is_optimised_charging_enabled=enabled) if location.location_id == location_id else location
             for location in self._charge_locations
         ]
-        return 0
+        return 1  # success
 
     async def delete_charge_location(self, location_id: str) -> int:
         self._charge_locations = [location for location in self._charge_locations if location.location_id != location_id]
         if self._current_charge_location_id == location_id:
             self._current_charge_location_id = self._charge_locations[0].location_id if self._charge_locations else None
-        return 0
+        return 1  # success
 
     async def schedule_ota(self, software_id: str, relative_time: int = 0) -> Scheduler:
         self._software_info = replace(self._software_info, state=SoftwareState.INSTALLATION_SCHEDULED)
@@ -617,7 +617,7 @@ class DemoVehicle:
 
     async def delete_climate_timer(self, timer_id: str) -> int:
         self._climate_timers = [timer for timer in self._climate_timers if timer.timer_id != timer_id]
-        return 0
+        return 1  # success
 
     async def get_climate_timer_settings(self) -> ParkingClimateTimerSettings:
         return self._climate_timer_settings

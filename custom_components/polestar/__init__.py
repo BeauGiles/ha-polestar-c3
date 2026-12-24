@@ -100,48 +100,59 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         await api.close()
         raise ConfigEntryNotReady(str(err)) from err
 
-    vehicle = next((v for v in vehicles if v.vin == configured_vin), None)
+    coordinator: PolestarCoordinator | None = None
+    try:
+        vehicle = next((v for v in vehicles if v.vin == configured_vin), None)
 
-    if vehicle is None:
-        # Guest / linked accounts don't appear in the VDMS vehicle list.
-        # Create a Vehicle directly — gRPC access is validated at runtime.
-        _LOGGER.info(
-            "Car %s not in VDMS vehicle list (guest/linked account), "
-            "creating vehicle directly",
-            vin_tail(configured_vin),
+        if vehicle is None:
+            # Guest / linked accounts don't appear in the VDMS vehicle list.
+            # Create a Vehicle directly — gRPC access is validated at runtime.
+            _LOGGER.info(
+                "Car %s not in VDMS vehicle list (guest/linked account), "
+                "creating vehicle directly",
+                vin_tail(configured_vin),
+            )
+            vehicle = Vehicle(vin=configured_vin, connection=api._connection)
+            # The list lookup skipped this car, so fetch the plate, build week and activation here.
+            await api.async_enrich_vehicle(vehicle)
+
+        await vehicle.async_load_car_information()
+
+        coordinator = PolestarCoordinator(hass, vehicle, entry)
+        unsupported = UnsupportedStore(hass, entry.entry_id)
+        coordinator.restore_unsupported(await unsupported.load())
+        await coordinator.async_config_entry_first_refresh()
+        await coordinator.async_start_streams()
+        _update_default_title(hass, entry, vehicle)
+        await unsupported.save_if_changed(coordinator.learned_unsupported())
+        entry.async_on_unload(
+            coordinator.async_add_listener(
+                lambda: hass.async_create_task(unsupported.save_if_changed(coordinator.learned_unsupported()))
+            )
         )
-        vehicle = Vehicle(vin=configured_vin, connection=api._connection)
-        # The list lookup skipped this car, so fetch the plate, build week and activation here.
-        await api.async_enrich_vehicle(vehicle)
+        coordinators: dict[str, PolestarCoordinator] = {vehicle.vin: coordinator}
 
-    await vehicle.async_load_car_information()
+        hass.data.setdefault(DOMAIN, {})
+        hass.data[DOMAIN][entry.entry_id] = {
+            "api": api,
+            "coordinators": coordinators,
+            "api_calls_baseline": api_calls_baseline,
+        }
 
-    coordinator = PolestarCoordinator(hass, vehicle, entry)
-    unsupported = UnsupportedStore(hass, entry.entry_id)
-    coordinator.restore_unsupported(await unsupported.load())
-    await coordinator.async_config_entry_first_refresh()
-    await coordinator.async_start_streams()
-    _update_default_title(hass, entry, vehicle)
-    await unsupported.save_if_changed(coordinator.learned_unsupported())
-    entry.async_on_unload(
-        coordinator.async_add_listener(
-            lambda: hass.async_create_task(unsupported.save_if_changed(coordinator.learned_unsupported()))
-        )
-    )
-    coordinators: dict[str, PolestarCoordinator] = {vehicle.vin: coordinator}
-
-    hass.data.setdefault(DOMAIN, {})
-    hass.data[DOMAIN][entry.entry_id] = {
-        "api": api,
-        "coordinators": coordinators,
-        "api_calls_baseline": api_calls_baseline,
-    }
-
-    _async_remove_replaced_entities(hass, vehicle.vin)
-    await _async_register_static_path(hass)
-    entry.async_on_unload(entry.add_update_listener(_async_options_updated))
-    await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
-    return True
+        _async_remove_replaced_entities(hass, vehicle.vin)
+        await _async_register_static_path(hass)
+        entry.async_on_unload(entry.add_update_listener(_async_options_updated))
+        await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
+        return True
+    except BaseException:
+        # Home Assistant tries again with a new connection, so don't leave this one (or its streams) behind.
+        hass.data.get(DOMAIN, {}).pop(entry.entry_id, None)
+        try:
+            if coordinator is not None:
+                await coordinator.async_shutdown()
+        finally:
+            await api.close()
+        raise
 
 
 # Entities replaced by binary problem sensors (and the Lock entity): their unique ID suffixes.

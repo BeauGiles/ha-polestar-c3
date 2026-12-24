@@ -771,6 +771,10 @@ class PolestarCoordinator(DataUpdateCoordinator[PolestarVehicleData]):
         _LOGGER.info("%s for %s not sent: %s", _command_name(error_message), vin_tail(self.vehicle.vin), reason)
         return True
 
+    def undone_by(self, command: Any, *opposites: Any) -> bool:
+        """Whether an opposite command was sent lately, after ``command`` was (see CommandGuard)."""
+        return self.command_guard.undone_by(command, *opposites)
+
     def skip_in_state(self, error_message: str, state: str) -> Any:
         """Log a command not sent because the car is already in the state it asks for; returns COMMAND_SKIPPED."""
         _LOGGER.info("%s for %s not sent: the car is already %s", _command_name(error_message), vin_tail(self.vehicle.vin), state)
@@ -1837,7 +1841,7 @@ class PolestarCoordinator(DataUpdateCoordinator[PolestarVehicleData]):
         Stops as soon as any of the attributes differs from what it was when
         the command was issued — the car has reported back, by this refresh or
         by a stream in the meantime. If nothing changes, the whole schedule
-        runs as the fallback.
+        runs as the fallback. A new timestamp alone is not a difference.
         """
         refresh_attrs = tuple(dict.fromkeys(attrs))
         previous = self.data or PolestarVehicleData()
@@ -1845,7 +1849,9 @@ class PolestarCoordinator(DataUpdateCoordinator[PolestarVehicleData]):
 
         def _confirmed() -> bool:
             current = self.data or PolestarVehicleData()
-            return any(getattr(current, attr) != value for attr, value in before.items())
+            return any(
+                _without_timestamp(getattr(current, attr)) != _without_timestamp(value) for attr, value in before.items()
+            )
 
         if refresh_attrs and all(self._stream_running(attr) for attr in refresh_attrs):
             delays = _STREAMED_POST_COMMAND_REFRESH_DELAYS
@@ -1886,7 +1892,8 @@ class PolestarCoordinator(DataUpdateCoordinator[PolestarVehicleData]):
         With *only_if_off* (the climate switch) nothing is sent while the car reports the climate starting or
         running. Returns COMMAND_SKIPPED when nothing was sent.
         """
-        if only_if_off and (self.is_climate_running or _climate_starting_or_running(self._climate())):
+        running = self.is_climate_running or _climate_starting_or_running(self._climate())
+        if only_if_off and running and not self.undone_by("start_climate", "stop_climate"):
             return self.skip_in_state("Start climate command failed", "running the climate")
         prefs = self.climate_preferences
         values = {
@@ -2213,7 +2220,9 @@ class PolestarCoordinator(DataUpdateCoordinator[PolestarVehicleData]):
         battery = self.data.battery if self.data else None
         if battery is not None and not battery.is_plugged_in:
             raise HomeAssistantError("The car is not plugged in, so it cannot start charging. Nothing was sent.")
-        if battery is not None and battery.is_charging:
+        if battery is not None and battery.is_charging and not self.undone_by(
+            "Start charging command failed", "Stop charging command failed"
+        ):
             return self.skip_in_state("Start charging command failed", "charging")
         response = await self.async_run_command(
             self.vehicle.start_charging,
@@ -2435,21 +2444,31 @@ class PolestarCoordinator(DataUpdateCoordinator[PolestarVehicleData]):
     async def async_schedule_ota(self, relative_time: int = 0) -> Scheduler | None:
         """Schedule an OTA update using the currently advertised software id."""
         software_id = self._require_software_id()
-        scheduler = await self.vehicle.schedule_ota(software_id, relative_time=relative_time)
-        self._schedule_background_refresh("software", "ota_schedule")
-        return scheduler
+        return await self._async_ota_command(
+            "Schedule update", self.vehicle.schedule_ota(software_id, relative_time=relative_time)
+        )
 
     async def async_install_ota_now(self) -> Scheduler | None:
         """Install the current OTA update immediately."""
         software_id = self._require_software_id()
-        scheduler = await self.vehicle.install_ota_now(software_id)
-        self._schedule_background_refresh("software", "ota_schedule")
-        return scheduler
+        return await self._async_ota_command("Install update", self.vehicle.install_ota_now(software_id))
 
     async def async_cancel_ota(self) -> Scheduler | None:
         """Cancel any scheduled OTA update."""
         software_id = self._require_software_id()
-        scheduler = await self.vehicle.cancel_ota(software_id)
+        return await self._async_ota_command("Cancel scheduled update", self.vehicle.cancel_ota(software_id))
+
+    async def _async_ota_command(self, name: str, command: Awaitable[Scheduler | None]) -> Scheduler | None:
+        """Send a software update command and record it as the last command. A failure raises a readable error."""
+        try:
+            scheduler = await asyncio.wait_for(command, timeout=30)
+        except Exception as err:
+            message = f"{name} failed ({_error_words(err)})"
+            self._record_command(name, "failed", message)
+            if isinstance(err, TimeoutError):  # it may have worked all the same
+                self._schedule_background_refresh("software", "ota_schedule")
+            raise HomeAssistantError(message) from err
+        self._record_command(name, "success")
         self._schedule_background_refresh("software", "ota_schedule")
         return scheduler
 
@@ -2626,6 +2645,13 @@ def _schedule_key(timer: BatteryChargeTimer | None) -> tuple | None:
 def _known_unplugged(battery: Battery) -> bool:
     """The car reports no charging cable (not an unknown connection status)."""
     return getattr(getattr(battery, "charger_connection_status", None), "name", "") == "DISCONNECTED"
+
+
+def _without_timestamp(value: Any) -> Any:
+    """A reading without the time it was made, which is new in every reply (battery, air purification)."""
+    if is_dataclass(value) and getattr(value, "timestamp", None) is not None:
+        return replace(value, timestamp=None)
+    return value
 
 
 def _start_climate_key(values: dict[str, Any]) -> tuple[Any, ...]:
