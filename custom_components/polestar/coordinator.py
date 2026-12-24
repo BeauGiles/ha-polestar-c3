@@ -77,6 +77,7 @@ from .const import (
     STREAM_QUIET_PARKED_RESUBSCRIBE_SECONDS,
     STREAM_RETRY_DELAY,
 )
+from .climate_start import ClimateStartWatch, never_started_reason
 from .sent_setting import sent_setting
 from .trips import TripWatch
 from .utils import (
@@ -556,6 +557,7 @@ class PolestarCoordinator(DataUpdateCoordinator[PolestarVehicleData]):
         self._no_data_fetches: set[str] = set()
         self._climate_started_at: float | None = None
         self._early_stop_at: float | None = None
+        self._climate_start = ClimateStartWatch()
         self._last_started_values: dict[str, Any] = {}
         self._stream_last_data: dict[str, float] = {}
         # When each stream's open subscription started; a stream that is held or waiting to resubscribe isn't in it.
@@ -606,6 +608,8 @@ class PolestarCoordinator(DataUpdateCoordinator[PolestarVehicleData]):
                 name=f"polestar-{self.vehicle.vin}-tailgate-check",
             )
             return
+        if method == "ClimatizationStart":
+            self._start_watch().end()  # reported here
         self._report_command_failure(method, reason)
         if attrs:
             self._schedule_background_refresh(*attrs)
@@ -1299,6 +1303,8 @@ class PolestarCoordinator(DataUpdateCoordinator[PolestarVehicleData]):
             self._update_installed_version_cache(data.software)
         self.data = data
         if "climate" in changed:
+            if self._start_watch().waiting and _climate_starting_or_running(data.climate):
+                self._start_watch().end()
             self._check_early_stop(data.climate)
             self._reread_timers_after_timer_climate(previous, data)
         self.last_update_success = True
@@ -1889,9 +1895,22 @@ class PolestarCoordinator(DataUpdateCoordinator[PolestarVehicleData]):
             "rear_right_seat": prefs.rear_right_seat if rear_right_seat is None else rear_right_seat,
             "steering_wheel": prefs.steering_wheel if steering_wheel is None else steering_wheel,
         }
-        key = ("start_climate", tuple(sorted(values.items())))
-        if self._skip_repeat(key, "Start climate command failed"):
+        if self._skip_repeat(_start_climate_key(values), "Start climate command failed"):
             return COMMAND_SKIPPED
+        response = await self._async_send_climate_start(values)
+        self._climate_started_at = time.monotonic()
+        self._early_stop_at = None  # a new start overrides an earlier stop
+        self._last_started_values = values
+        self._schedule_background_refresh("climate")
+        if _climate_starting_or_running(self._climate()):
+            self._start_watch().end()  # new settings for a running climate: nothing to wait for
+        else:
+            self._follow_climate_start(values)
+        return response
+
+    async def _async_send_climate_start(self, values: dict[str, Any]) -> Any:
+        """Send the start command, raising when it is refused."""
+        key = _start_climate_key(values)
         self.command_guard.start(key)
         worked = False
         try:
@@ -1905,11 +1924,51 @@ class PolestarCoordinator(DataUpdateCoordinator[PolestarVehicleData]):
             worked = True
         finally:
             self.command_guard.finish(key, worked)
-        self._climate_started_at = time.monotonic()
-        self._early_stop_at = None  # a new start overrides an earlier stop
-        self._last_started_values = values
-        self._schedule_background_refresh("climate")
         return response
+
+    def _start_watch(self) -> ClimateStartWatch:
+        return self.__dict__.setdefault("_climate_start", ClimateStartWatch())
+
+    def _follow_climate_start(self, values: dict[str, Any]) -> None:
+        """Send the start once more if the car doesn't begin it, and report it if that doesn't help."""
+        watch = self._start_watch()
+        start = watch.begin()
+
+        async def resend() -> bool:
+            self._event("climate start not acted on: sending it again")
+            _LOGGER.info("Polestar %s took the climate start but didn't begin; sending it again", vin_tail(self.vehicle.vin))
+            try:
+                await self._async_send_climate_start(values)
+            except Exception as err:  # noqa: BLE001 - Last command shows why
+                _LOGGER.warning("Polestar %s: sending the climate start again failed: %s", vin_tail(self.vehicle.vin), err)
+                return False
+            if watch.following(start):  # not stopped, or begun, while it was being sent
+                self._climate_started_at = time.monotonic()
+                self._schedule_background_refresh("climate")
+            return True
+
+        def failed() -> None:
+            self._event("climate start not acted on after a second try")
+            self._climate_started_at = None
+            errors = [str(getattr(e, "name", e)).lower() for e in getattr(self._climate(), "errors", None) or ()]
+            self._report_command_failure("ClimatizationStart", never_started_reason(errors))
+
+        self._start_background_task(
+            watch.follow(start, still_off=self._async_climate_still_off, resend=resend, failed=failed),
+            name=f"polestar-{self.vehicle.vin}-climate-start-check",
+        )
+
+    async def _async_climate_still_off(self) -> bool:
+        """Read the climate now: True only when that reading says off and nobody is using the car."""
+        before = self._fetch_times().get("climate")
+        try:
+            await self.async_request_attrs_refresh("climate")
+        except Exception as err:  # noqa: BLE001 - the next poll reports it
+            _LOGGER.debug("Reading the climate after a start failed: %s", err)
+            return False
+        if self._fetch_times().get("climate") == before:
+            return False
+        return _climate_known_off(self._climate()) and not car_awake(getattr(self.data, "availability", None))
 
     @property
     def is_climate_running(self) -> bool:
@@ -1967,6 +2026,7 @@ class PolestarCoordinator(DataUpdateCoordinator[PolestarVehicleData]):
         was sent in the last _CLIMATE_START_LAG. *repeat_ok* sends it even just after another stop (the re-send
         above). Returns COMMAND_SKIPPED when nothing was sent.
         """
+        self._start_watch().end()
         climate = self._climate()
         if only_if_on and _climate_known_off(climate) and not self.is_climate_running:
             return self.skip_in_state("Stop climate command failed", "off")
@@ -2549,6 +2609,11 @@ def _schedule_key(timer: BatteryChargeTimer | None) -> tuple | None:
 def _known_unplugged(battery: Battery) -> bool:
     """The car reports no charging cable (not an unknown connection status)."""
     return getattr(getattr(battery, "charger_connection_status", None), "name", "") == "DISCONNECTED"
+
+
+def _start_climate_key(values: dict[str, Any]) -> tuple[Any, ...]:
+    """What makes two climate starts the same command (see command_guard)."""
+    return ("start_climate", tuple(sorted(values.items())))
 
 
 def _climate_known_off(climate: ClimatizationInfo | None) -> bool:

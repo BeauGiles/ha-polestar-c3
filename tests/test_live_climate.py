@@ -55,6 +55,7 @@ def _climate_coordinator(monkeypatch, climate=None):
     coordinator._last_started_values = {}
     coordinator.climate_preferences = module.ClimateCommandPreferences()
     coordinator._schedule_background_refresh = lambda *attrs: None
+    coordinator._start_background_task = lambda coro, name: coro.close()  # see test_climate_start_retry.py
     coordinator.data = SimpleNamespace(climate=climate)
     return coordinator, vehicle
 

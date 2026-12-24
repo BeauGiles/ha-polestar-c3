@@ -45,6 +45,7 @@ async def test_climate_commands_are_refused_while_the_car_cannot_take_them(monke
         sent.append(kwargs)
 
     setattr(coordinator.vehicle, name, send)
+    coordinator._start_background_task = lambda coro, name: coro.close()  # see test_climate_start_retry.py
     with pytest.raises(Exception, match="offline"):
         await getattr(coordinator, f"async_{name}")()
     assert sent == [] and coordinator.data.last_command.result == "failed"
@@ -64,6 +65,7 @@ async def test_a_timed_out_climate_command_is_recorded_and_can_be_sent_again(mon
         return answer
 
     setattr(coordinator.vehicle, name, send)
+    coordinator._start_background_task = lambda coro, name: coro.close()  # see test_climate_start_retry.py
     command = getattr(coordinator, f"async_{name}")
     with pytest.raises(module.HomeAssistantError, match="timed out"):
         await command()
