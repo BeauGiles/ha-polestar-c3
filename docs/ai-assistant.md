@@ -2,7 +2,7 @@
 
 This page is for Claude, Gemini, Home Assistant Assist or any other assistant that can read your entities and call actions. It says which entities to read, which actions to call and what the answers mean, so the assistant doesn't guess. Paste the block under [A prompt to paste](#a-prompt-to-paste) into the assistant's instructions.
 
-Entity IDs follow your car's name (`switch.garage_polestar_2_climate_timer_1` here for a car called Polestar 2) and are not the same on every install. Ask the assistant to look them up (the integration's entities all belong to one device) rather than typing them from this page.
+Entity IDs follow your car's name (`switch.polestar_2_123456_climate_timer_1` for a Polestar 2) and are not the same on every install. Ask the assistant to look them up (the integration's entities all belong to one device) rather than typing them from this page.
 
 ## What to read
 
@@ -85,7 +85,7 @@ script:
     sequence:
       - action: polestar.set_climate_timer
         target:
-          entity_id: switch.polestar_2_climate
+          entity_id: switch.polestar_2_123456_climate
         data:
           ready_at: "{{ ready_at }}"
           weekdays: "{{ weekdays }}"

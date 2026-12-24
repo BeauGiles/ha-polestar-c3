@@ -1,6 +1,6 @@
 # Testing: what needs confirming
 
-Features marked 🧪 in the [README](README.md#features) work in tests but haven't been confirmed on enough real cars. If your car can check one, please try it and tell us with a [Car report](https://github.com/BeauGiles/ha-polestar-c3/issues/new?template=car_report.yml), naming the feature. A short "works on my XC60" helps as much as a bug report. The README's table covers both integrations: 🧪 marks in the Volvo C3 column are in [Volvo C3's TESTING.md](https://github.com/BeauGiles/ha-volvo-c3/blob/main/TESTING.md).
+Features marked 🧪 in the [README](README.md#features) work in tests but haven't been confirmed on enough real cars. If your car can check one, please try it and tell us with a [Car report](https://github.com/BeauGiles/ha-polestar-c3/issues/new?template=car_report.yml), naming the feature. A short "works on my Polestar 3" helps as much as a bug report. The README's table covers both integrations: 🧪 marks in the Volvo C3 column are in [Volvo C3's TESTING.md](https://github.com/BeauGiles/ha-volvo-c3/blob/main/TESTING.md).
 
 **Before reporting a problem**, turn on debug logging (Settings → Devices & services → Polestar C3 → Enable debug logging), try the feature again, then download the log and the diagnostics file and attach them. Both leave out the VIN, location and IDs, but read them before you post.
 
@@ -10,6 +10,9 @@ These need only an XC40 Recharge or a Polestar 2, and will be ticked off first.
 
 | Feature | How to check |
 |---|---|
+| A command right after its opposite | Lock, then unlock within 5 seconds, and the other way round. Do the same with the Climate switch off and on. The car should end up as last asked each time. |
+| One-off climate timer | Let a timer with repeat off run. It should show off soon after its climate ends, and **Next climate timer** shouldn't show the same time a week later. |
+| Start climate with a target | Call `polestar.start_climate` with the car, then one of its entities, as the target. The climate should start each time. |
 | `pending_target` on Target SoC | While the car is asleep, change the charge limit in the app or Home Assistant, then press Refresh. The attribute should show the new limit until the car takes it, then go away. |
 | A refused timer delete shows an error | Delete a timer calendar event while the car is offline. Home Assistant should show an error, not success. |
 | Time to charge for trip, time to minimum SoC | Plan a trip in the car that needs a charge stop (for example with Google Maps sending you to a DC fast charger), or set a minimum SoC on a charge location. Note when each sensor gets a value. The Volvo app added "how long to charge before you can continue" for the EX90 and ES90 (6.9.0), so newer cars may be the only ones that send it. If it stays at 0 for the whole trip, treat it as not supported on that car, not as a bug. |
@@ -22,6 +25,7 @@ These need only an XC40 Recharge or a Polestar 2, and will be ticked off first.
 | Service plan | Cars with a prepaid service contract | Do the products, end dates and mileage limits match the app? |
 | Controls for a car with one climate timer | A Polestar 4 (or any car with one climate timer slot) | With the Climate timers option on: set the departure time with no timer, turn repeat weekly on, tap several days quickly, turn repeat off. The app should show the same each time. |
 | Charging phases | Any, on an AC charger where you know the phase count | While charging, does the `phases` attribute of **Charging current** match the charger? If it is empty or wrong, attach the diagnostics, downloaded while charging. |
+| Battery energy available, energy gain when warm, discharge power limit | Cars that report them (not the XC40 or Polestar 2) | Attach the diagnostics from a cold and a warm battery, with the state of charge. Do the values look right for the battery's size? |
 | Battery thermal event | Any | Tell us if this sensor ever turns on, and what the car showed. |
 | Manual battery preconditioning | Cars that show a Start preconditioning button in the app (the Polestar 3 on software later than 3.2.12, newer cars) | Not built yet ([#148](https://github.com/BeauGiles/ha-polestar-c3/issues/148)). Download the diagnostics and tell us what `supports_remote_manual_fast_charging_battery_preconditioning` says in the car record's charging section, and whether the app shows the button. |
 | 12V battery level | A Polestar 3 or 4 | Not built yet ([#153](https://github.com/BeauGiles/ha-polestar-c3/issues/153)). Attach the diagnostics download and say what the app or another tool shows for the 12V battery at the same time. |
