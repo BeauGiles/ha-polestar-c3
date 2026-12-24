@@ -6,10 +6,21 @@ Dates are 2026.
 
 ## Unreleased
 
+## 0.7.3b9 (24 December)
+
+Updating needs nothing: no entity IDs change.
+
+### Added
+
+- **Target SoC** has a `pending_target` attribute while the car hasn't confirmed a new target yet. It is left out the rest of the time. Not seen on a real car yet.
+
 ### Changed
 
 - Fewer requests while plugged in: charging errors are listened for during the 5 minutes after plugging in and after a command from Home Assistant, not the whole time the car is plugged in. **Last charging error** may miss an error from a change made in the app later in a charge.
 - Starts a little faster: four lookups about the car run at the same time instead of one after another.
+- The climate [Live Activity](docs/live-activities.md) example shows the target temperature (`Heating to 22°C`) and a flame, snowflake or fan to match what the car is doing, and refreshes when that changes. It no longer shows what started the climate.
+- The climate Live Activity example says "Starting climate" until the car reports what it is doing, and its short text has the target temperature (`Cool 22°C`), because the iOS lock screen hides the message during a countdown.
+- **Climate action** showing Heating is confirmed on a Polestar 2.
 
 ### Fixed
 
@@ -24,23 +35,6 @@ Dates are 2026.
 - Smart charging shows as charging, in **Charging**, the charging switch and how often updates are read. Paused smart charging still doesn't. Not seen on a real car yet.
 - A climate timer that runs once shows on its calendar only on the day it runs. It used to appear in every week.
 - An update that is downloaded or scheduled can be installed from Home Assistant, which refused because it counted as already in progress.
-
-## 0.7.3b8 (24 December)
-
-Updating needs nothing: no entity IDs change.
-
-### Added
-
-- **Target SoC** has a `pending_target` attribute while the car hasn't confirmed a new target yet. It is left out the rest of the time. Not seen on a real car yet.
-
-### Changed
-
-- The climate [Live Activity](docs/live-activities.md) example shows the target temperature (`Heating to 22°C`) and a flame, snowflake or fan to match what the car is doing, and refreshes when that changes. It no longer shows what started the climate.
-- The climate Live Activity example says "Starting climate" until the car reports what it is doing, and its short text has the target temperature (`Cool 22°C`), because the iOS lock screen hides the message during a countdown.
-- **Climate action** showing Heating is confirmed on a Polestar 2.
-
-### Fixed
-
 - The 5 minute refresh in the climate Live Activity example no longer runs while the climate is off. If it landed just as the climate stopped, it could cut off the "Climate finished" message or leave the activity showing.
 
 ## 0.7.3b7 (23 December)
