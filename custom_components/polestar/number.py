@@ -233,13 +233,13 @@ class PolestarTimerTemperatureNumber(OptimisticStateMixin, PolestarEntity, Numbe
         return self._resolve_optimistic(settings.temperature_celsius)
 
     async def async_set_native_value(self, value: float) -> None:
-        settings = self._settings
-        if settings is None:
+        if self._settings is None:
             return
-        updated = replace(settings, temperature_celsius=value, is_temperature_requested=True)
         self._set_optimistic(value)
         try:
-            await self.coordinator.async_set_climate_timer_settings(updated)
+            await self.coordinator.async_change_climate_timer_settings(
+                lambda settings: replace(settings, temperature_celsius=value, is_temperature_requested=True)
+            )
         except Exception:
             self._clear_optimistic()
             raise

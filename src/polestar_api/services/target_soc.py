@@ -10,6 +10,7 @@ from .. import grpc as grpc_call
 from ..codec import decode, encode
 
 _LOGGER = logging.getLogger("custom_components.polestar.coordinator")
+from ..exceptions import NetworkError
 from ..models.charging import (
     ChargeTargetLevelSettingType,
     TargetSocResponse,
@@ -78,7 +79,7 @@ class TargetSocServiceClient:
         except TimeoutError:
             pass
         if data is None:
-            return TargetSocResponse()
+            raise NetworkError("no reply to the Target SoC read")
         return self._parse(data)
 
     async def set(

@@ -7,7 +7,7 @@ import pytest
 
 from polestar_api import auth
 from polestar_api.auth import AuthManager, MemoryTokenStore, TokenData
-from polestar_api.exceptions import AuthError, TokenExpiredError
+from polestar_api.exceptions import AuthError, AuthUnavailableError, TokenExpiredError
 
 
 class TestTokenData:
@@ -73,6 +73,7 @@ class _FakeOidc:
         self.token_response = token_response
         self.refresh_status = 200
         self.login_ok = True
+        self.login_status = 200
         self.refreshes = 0
         self.logins = 0
 
@@ -85,6 +86,8 @@ class _FakeOidc:
             return httpx.Response(200, text='action: "/as/resume/abc"')
         if url.startswith(f"{auth.OIDC_PROVIDER}/as/resume/abc"):
             self.logins += 1
+            if self.login_status >= 400:
+                return httpx.Response(self.login_status, text="unavailable")
             if not self.login_ok:
                 return httpx.Response(200, text="ERR001")
             return httpx.Response(302, headers={"location": f"{auth.REDIRECT_URI}?code=c0de"})
@@ -230,3 +233,41 @@ class TestEnsureValidToken:
         with pytest.raises(TokenExpiredError):
             await manager.ensure_valid_token()
         assert fake_oidc.logins == 0
+
+    @pytest.mark.parametrize("status", [429, 503])
+    async def test_an_outage_is_not_a_refused_sign_in(self, fake_oidc, status):
+        manager = await _manager_with_expired_token(fake_oidc)
+        fake_oidc.refresh_status = status
+        fake_oidc.login_status = status
+
+        results = await asyncio.gather(
+            *(manager.ensure_valid_token() for _ in range(20)), return_exceptions=True
+        )
+
+        assert fake_oidc.logins == 1  # the cooldown still holds
+        assert all(isinstance(r, AuthUnavailableError) for r in results)
+        assert not isinstance(results[0], AuthError)  # which would ask the owner to sign in again
+
+    async def test_a_login_cut_short_is_not_a_refused_sign_in(self, fake_oidc, monkeypatch):
+        manager = await _manager_with_expired_token(fake_oidc)
+        fake_oidc.refresh_status = 400
+
+        async def hang(*args):
+            await asyncio.sleep(10)
+
+        monkeypatch.setattr(manager, "_full_auth", hang)
+        with pytest.raises(TimeoutError):
+            await asyncio.wait_for(manager.ensure_valid_token(), 0.1)
+        with pytest.raises(AuthUnavailableError):
+            await manager.ensure_valid_token()
+
+    async def test_sign_in_works_again_after_an_outage(self, fake_oidc, mock_token_response):
+        manager = await _manager_with_expired_token(fake_oidc)
+        fake_oidc.refresh_status = fake_oidc.login_status = 503
+        with pytest.raises(AuthUnavailableError):
+            await manager.ensure_valid_token()
+
+        fake_oidc.refresh_status = 200
+        manager._last_reauth -= auth.REAUTH_COOLDOWN + 1
+        assert await manager.ensure_valid_token() == mock_token_response["access_token"]
+        assert fake_oidc.logins == 1  # by refresh

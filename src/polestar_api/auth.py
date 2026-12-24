@@ -19,7 +19,7 @@ import ssl
 
 import httpx
 
-from .exceptions import AuthError, MfaRequiredError, TokenExpiredError
+from .exceptions import AuthError, AuthUnavailableError, MfaRequiredError, TokenExpiredError
 
 # Pre-build SSL context at import time so httpx never triggers
 # blocking load_verify_locations inside the HA event loop (Python 3.14).
@@ -153,6 +153,12 @@ def _raise_for_kc_step(r: httpx.Response) -> None:
         )
 
 
+def _raise_if_unavailable(r: httpx.Response) -> None:
+    """Raise ``AuthUnavailableError`` for an answer that is about the service, not the account."""
+    if r.status_code >= 500 or r.status_code == 429:
+        raise AuthUnavailableError(f"Polestar's sign-in service is not available (status {r.status_code})")
+
+
 def _should_follow_callback(location: str) -> bool:
     """Return whether the callback URL can be fetched over HTTP."""
     return urlparse(location).scheme in {"http", "https"}
@@ -170,6 +176,8 @@ class AuthManager:
         self._password: str | None = None
         self._refresh_lock = asyncio.Lock()
         self._last_reauth: float | None = None
+        # Whether the last password login was refused, rather than cut short or not answered.
+        self._reauth_refused = False
         # Set when Polestar ID asks for a step we can't do (see _raise_for_kc_step);
         # blocks further automatic password logins until authenticate() is called.
         self._pending_step: str | None = None
@@ -196,7 +204,7 @@ class AuthManager:
             try:
                 await self._refresh()
                 return
-            except (AuthError, httpx.HTTPStatusError):
+            except (AuthError, AuthUnavailableError, httpx.HTTPStatusError):
                 pass  # Fall through to full auth
 
         await self._full_auth(email, password)
@@ -206,7 +214,8 @@ class AuthManager:
 
         Concurrent callers share a single refresh: the first one through the
         lock renews the token and the rest reuse it. A password login is
-        attempted at most once per ``REAUTH_COOLDOWN`` seconds.
+        attempted at most once per ``REAUTH_COOLDOWN`` seconds. Raises an ``AuthError`` only when
+        the account needs attention, and something else while the sign-in service has a problem.
         """
         if not self._tokens:
             raise AuthError("Not authenticated")
@@ -219,13 +228,15 @@ class AuthManager:
                 return self._tokens.access_token
 
             if self._reauth_on_cooldown():
-                raise TokenExpiredError("Token expired and re-authentication is on cooldown")
+                if self._reauth_refused:
+                    raise TokenExpiredError("Token expired and re-authentication is on cooldown")
+                raise AuthUnavailableError("The last sign-in got no answer; trying again in a few minutes")
 
             if self._tokens.refresh_token:
                 try:
                     await self._refresh()
                     return self._tokens.access_token
-                except (AuthError, httpx.HTTPStatusError):
+                except (AuthError, AuthUnavailableError, httpx.HTTPStatusError):
                     pass  # Refresh token also expired, fall through
 
             # Re-authenticate with stored credentials
@@ -235,10 +246,15 @@ class AuthManager:
                 # Each password login can send another SMS; wait for the user.
                 raise MfaRequiredError(self._pending_step)
             self._last_reauth = time.monotonic()
+            self._reauth_refused = False
             try:
                 await self._full_auth(self._email, self._password)
             except MfaRequiredError as err:
                 self._pending_step = str(err)
+                self._reauth_refused = True
+                raise
+            except AuthError:
+                self._reauth_refused = True
                 raise
 
         return self._tokens.access_token
@@ -280,6 +296,7 @@ class AuthManager:
         async with httpx.AsyncClient(verify=_HTTPX_SSL_CONTEXT, follow_redirects=True, timeout=30) as client:
             # Step 1: GET auth endpoint — lands on login page
             r = await client.get(self._auth_endpoint, params=params)
+            _raise_if_unavailable(r)
 
             kc_match = _KC_LOGIN_ACTION_RE.search(r.text)
             if kc_match:
@@ -305,6 +322,7 @@ class AuthManager:
             if r.status_code not in (302, 303):
                 if "ERR001" in r.text:
                     raise AuthError("Invalid username or password")
+                _raise_if_unavailable(r)
                 raise AuthError(f"Auth failed with status {r.status_code}")
 
             # Step 3: Extract code from redirect
@@ -323,6 +341,7 @@ class AuthManager:
                     data={"pf.submit": "true", "subject": uid},
                     follow_redirects=False,
                 )
+                _raise_if_unavailable(r)
                 if r.status_code in (302, 303):
                     location = r.headers.get("location", "")
                     parsed = urlparse(location)
@@ -356,6 +375,7 @@ class AuthManager:
         if r.status_code not in _REDIRECT_STATUSES:
             if _KC_INVALID_CREDENTIALS in r.text:
                 raise AuthError("Invalid username or password")
+            _raise_if_unavailable(r)
             _raise_for_kc_step(r)
             raise AuthError(
                 f"Keycloak login failed (status {r.status_code}, page {_kc_page_id(r.text) or 'unknown'})"
@@ -372,6 +392,7 @@ class AuthManager:
                 # A Keycloak page here (rather than a redirect onwards) is a step
                 # the account must finish first, e.g. a one-time SMS code to
                 # verify the phone number or accepting new terms.
+                _raise_if_unavailable(r)
                 _raise_for_kc_step(r)
                 break
         else:
@@ -423,6 +444,7 @@ class AuthManager:
                     "client_id": CLIENT_ID,
                 },
             )
+            _raise_if_unavailable(r)
             if r.status_code >= 400:
                 raise AuthError(f"Token refresh failed: {r.status_code}")
             data = r.json()

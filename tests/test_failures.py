@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import ast
 import asyncio
+from dataclasses import replace
 from datetime import time as dt_time
 from pathlib import Path
 from types import SimpleNamespace
@@ -12,7 +13,9 @@ import pytest
 from grpclib.const import Status
 from grpclib.exceptions import GRPCError
 from polestar_api.models.charging import BatteryChargeTimer, DailyTime
+from polestar_api.models.climatization import HeatingIntensity
 from polestar_api.models.invocation import InvocationStatus
+from polestar_api.models.parking_climate_timer import ParkingClimateTimerSettings
 
 from .test_last_command import _answer, _coordinator_for
 
@@ -140,6 +143,74 @@ async def test_a_schedule_change_keeps_the_rest(monkeypatch):
     coordinator.data = module.PolestarVehicleData(charge_timer=SimpleNamespace(timer=timer))
     await coordinator.async_set_charge_timer(start=dt_time(7, 0))
     assert (sent[0].start.hour, sent[0].stop.hour, sent[0].activated) == (7, 2, False)
+
+
+@pytest.mark.asyncio
+async def test_quick_schedule_changes_build_on_each_other(monkeypatch):
+    module, coordinator = _setup(monkeypatch)
+    sent = _charge_timer(coordinator)
+
+    def reading(start, stop, activated=False):
+        timer = BatteryChargeTimer(start=DailyTime(hour=start), stop=DailyTime(hour=stop), activated=activated)
+        coordinator.data = module.PolestarVehicleData(charge_timer=SimpleNamespace(timer=timer))
+
+    reading(9, 15)
+    await asyncio.gather(  # nothing has been read back in between
+        coordinator.async_set_charge_timer(start=dt_time(11, 0)),
+        coordinator.async_set_charge_timer(stop=dt_time(14, 0)),
+    )
+    reading(11, 15)  # the first change shows up before the second
+    await coordinator.async_set_charge_timer(activated=True)
+    assert [(t.start.hour, t.stop.hour, t.activated) for t in sent] == [(11, 15, False), (11, 14, False), (11, 14, True)]
+
+    reading(20, 23)  # changed in the app
+    await coordinator.async_set_charge_timer(stop=dt_time(22, 0))
+    assert (sent[-1].start.hour, sent[-1].stop.hour, sent[-1].activated) == (20, 22, False)
+
+
+@pytest.mark.asyncio
+async def test_a_refused_schedule_change_is_not_built_on(monkeypatch):
+    module, coordinator = _setup(monkeypatch)
+    timer = BatteryChargeTimer(start=DailyTime(hour=9), stop=DailyTime(hour=15), activated=False)
+    coordinator.data = module.PolestarVehicleData(charge_timer=SimpleNamespace(timer=timer))
+
+    async def refused(timer):
+        return _answer(InvocationStatus.CAR_OFFLINE)
+
+    coordinator.vehicle.set_charge_timer = refused
+    with pytest.raises(module.HomeAssistantError):
+        await coordinator.async_set_charge_timer(start=dt_time(11, 0))
+    sent = _charge_timer(coordinator)
+    await coordinator.async_set_charge_timer(stop=dt_time(14, 0))
+    assert (sent[0].start.hour, sent[0].stop.hour) == (9, 14)
+
+
+@pytest.mark.asyncio
+async def test_quick_climate_timer_settings_changes_build_on_each_other(monkeypatch):
+    module, coordinator = _setup(monkeypatch)
+    sent = []
+
+    async def set_climate_timer_settings(settings):
+        sent.append(settings)
+        return 1
+
+    coordinator.vehicle.set_climate_timer_settings = set_climate_timer_settings
+    change = coordinator.async_change_climate_timer_settings
+    await change(lambda s: replace(s, temperature_celsius=22.0))
+    assert sent == []  # not read yet
+
+    coordinator.data = module.PolestarVehicleData(climate_timer_settings=ParkingClimateTimerSettings())
+    await change(lambda s: replace(s, temperature_celsius=22.0))
+    await change(lambda s: replace(s, steering_wheel_heating=HeatingIntensity.LEVEL2))
+    assert (sent[-1].temperature_celsius, sent[-1].steering_wheel_heating) == (22.0, HeatingIntensity.LEVEL2)
+
+    async def no_answer(settings):
+        raise TimeoutError
+
+    coordinator.vehicle.set_climate_timer_settings = no_answer
+    with pytest.raises(module.HomeAssistantError, match="timed out"):
+        await change(lambda s: s)
+    assert not coordinator._sent_settings["climate_timer_settings"].lock.locked()
 
 
 # ---- too many requests --------------------------------------------------------------------------------------------

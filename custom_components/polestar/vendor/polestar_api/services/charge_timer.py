@@ -7,6 +7,7 @@ from typing import TYPE_CHECKING
 
 from .. import grpc as grpc_call
 from ..codec import decode, encode, encode_bool, encode_message
+from ..exceptions import NetworkError
 from ..models.charging import BatteryChargeTimer, ChargeTimerResponse
 from ..models.common import (
     CHRONOS_SUCCESS_STATES,
@@ -83,7 +84,7 @@ class ChargeTimerServiceClient:
         except TimeoutError:
             pass
         if data is None:
-            return ChargeTimerResponse()
+            raise NetworkError("no reply to the charging schedule read")
         return self._parse(data)
 
     async def set(self, timer: BatteryChargeTimer) -> ChargeTimerResponse:

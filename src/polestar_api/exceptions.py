@@ -13,6 +13,10 @@ class TokenExpiredError(AuthError):
     """Token has expired and refresh failed."""
 
 
+class AuthUnavailableError(PolestarError):
+    """The sign-in service is down or can't be reached. Says nothing about the account, so not an AuthError."""
+
+
 class MfaRequiredError(AuthError):
     """Polestar ID asked for a one-time code (2FA) that cannot be answered here."""
 

@@ -17,7 +17,12 @@ from homeassistant.exceptions import ConfigEntryAuthFailed, HomeAssistantError
 from homeassistant.util import dt as dt_util
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
 
-from polestar_api.exceptions import AuthError, TokenExpiredError, is_unsupported_feature_error
+from polestar_api.exceptions import (
+    AuthError,
+    AuthUnavailableError,
+    TokenExpiredError,
+    is_unsupported_feature_error,
+)
 from polestar_api.models.availability import Availability
 from polestar_api.models.battery import Battery
 from polestar_api.models.charge_location import ChargeLocation
@@ -71,6 +76,7 @@ from .const import (
     STREAM_QUIET_PARKED_RESUBSCRIBE_SECONDS,
     STREAM_RETRY_DELAY,
 )
+from .sent_setting import sent_setting
 from .trips import TripWatch
 from .utils import (
     PollGrid,
@@ -1771,7 +1777,7 @@ class PolestarCoordinator(DataUpdateCoordinator[PolestarVehicleData]):
             except asyncio.CancelledError:
                 open_since.pop(attr, None)
                 raise
-            except (AuthError, TokenExpiredError) as err:
+            except (AuthError, AuthUnavailableError) as err:
                 open_since.pop(attr, None)
                 _LOGGER.warning("Live %s stream auth failure for %s: %s", attr, vin_tail(self.vehicle.vin), err)
                 await asyncio.sleep(STREAM_RETRY_DELAY)
@@ -2268,24 +2274,28 @@ class PolestarCoordinator(DataUpdateCoordinator[PolestarVehicleData]):
                 time_zone=TimeZoneOffset(offset_minutes=local_utc_offset_minutes()),
             )
 
-        current_timer = self.data.charge_timer.timer if self.data and self.data.charge_timer else None
-        if current_timer is None:
-            if start is None or stop is None:
-                raise HomeAssistantError(_CHARGE_TIMER_NOT_READ)
-            current_timer = BatteryChargeTimer(activated=True)
+        sent = sent_setting(self, "charge_timer", _schedule_key)
+        async with sent.lock:
+            reading = self.data.charge_timer.timer if self.data and self.data.charge_timer else None
+            current_timer = sent.latest(reading)
+            if current_timer is None:
+                if start is None or stop is None:
+                    raise HomeAssistantError(_CHARGE_TIMER_NOT_READ)
+                current_timer = BatteryChargeTimer(activated=True)
 
-        timer = BatteryChargeTimer(
-            start=current_timer.start if start is None else _daily(start),
-            stop=current_timer.stop if stop is None else _daily(stop),
-            activated=current_timer.activated if activated is None else activated,
-        )
-        response = await self._async_run_command(
-            lambda: self.vehicle.set_charge_timer(timer),
-            error_message="Set charge timer command failed",
-            timeout=30,
-            capability=None,
-            require_online=True,
-        )
+            timer = BatteryChargeTimer(
+                start=current_timer.start if start is None else _daily(start),
+                stop=current_timer.stop if stop is None else _daily(stop),
+                activated=current_timer.activated if activated is None else activated,
+            )
+            response = await self._async_run_command(
+                lambda: self.vehicle.set_charge_timer(timer),
+                error_message="Set charge timer command failed",
+                timeout=30,
+                capability=None,
+                require_online=True,
+            )
+            sent.sent(timer, reading)
         self._schedule_background_refresh("charge_timer")
         return response
 
@@ -2473,11 +2483,25 @@ class PolestarCoordinator(DataUpdateCoordinator[PolestarVehicleData]):
                 timer, name="Set climate timer" if current is None else "Change climate timer"
             )
 
-    async def async_set_climate_timer_settings(
-        self, settings: ParkingClimateTimerSettings,
-    ) -> int:
-        """Set the default climate settings for parking climate timers."""
-        status = await self.vehicle.set_climate_timer_settings(settings)
+    async def async_change_climate_timer_settings(
+        self, change: Callable[[ParkingClimateTimerSettings], ParkingClimateTimerSettings],
+    ) -> int | None:
+        """Change the settings every parking climate timer uses; does nothing until they have been read.
+
+        The command carries all of them, so ``change`` is given the latest and returns them with its own change.
+        """
+        sent = sent_setting(self, "climate_timer_settings")
+        async with sent.lock:
+            reading = self.data.climate_timer_settings if self.data else None
+            current = sent.latest(reading)
+            if current is None:
+                return None
+            settings = change(current)
+            try:
+                status = await asyncio.wait_for(self.vehicle.set_climate_timer_settings(settings), timeout=30)
+            except TimeoutError as err:  # or the next change would wait for this one for ever
+                raise HomeAssistantError("Set climate timer settings command failed (timed out after 30s)") from err
+            sent.sent(settings, reading)
         self._schedule_background_refresh("climate_timer_settings")
         return status
 
@@ -2507,6 +2531,13 @@ class PolestarCoordinator(DataUpdateCoordinator[PolestarVehicleData]):
             SoftwareState.INSTALLATION_UNKNOWN,
         }:
             self._installed_version_cache = software.new_sw_version
+
+
+def _schedule_key(timer: BatteryChargeTimer | None) -> tuple | None:
+    """What makes two charging schedules the same: the times and on or off, not the sync status or time zone."""
+    if timer is None:
+        return None
+    return (*((t.hour, t.minute) if t is not None else None for t in (timer.start, timer.stop)), timer.activated)
 
 
 def _known_unplugged(battery: Battery) -> bool:
