@@ -6,6 +6,10 @@ Dates are 2026.
 
 ## Unreleased
 
+### Fixed
+
+- **Next climate timer** no longer jumps a week ahead when a timer that runs once has just run and the car hasn't switched it off yet. It showed that date until the timers were next read. The timer's calendar did the same.
+
 ## 0.7.3b10 (24 December)
 
 Updating needs nothing: no entity IDs change.

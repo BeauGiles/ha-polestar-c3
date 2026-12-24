@@ -2,9 +2,13 @@
 
 from __future__ import annotations
 
+import sys
+from datetime import datetime, timedelta, timezone
 from types import SimpleNamespace
 
 from polestar_api.models.climate import ClimatizationRequestType
+from polestar_api.models.common import Weekday
+from polestar_api.models.parking_climate_timer import ParkingClimateTimer
 
 from .test_live_climate import _climate_coordinator
 
@@ -43,3 +47,21 @@ def test_no_reread_otherwise(monkeypatch):
     coordinator.climate_timers = False
     assert check(_data(TIMER_RUN, [ONE_OFF]), _data(OFF, [ONE_OFF])) is False  # timers option off
     assert reads == []
+
+
+def test_a_one_off_timer_is_finished_until_the_car_switches_it_off(monkeypatch):
+    coordinator, _ = _coordinator(monkeypatch)
+    module = sys.modules[type(coordinator).__module__]
+    ready = datetime(2026, 12, 25, 8, 30, tzinfo=timezone(timedelta(hours=11)))  # a Friday
+    clock = SimpleNamespace(now=ready - timedelta(minutes=10))
+    monkeypatch.setattr(module, "dt_util", SimpleNamespace(now=lambda: clock.now, DEFAULT_TIME_ZONE=ready.tzinfo))
+    coordinator.one_off_timers = module.OneOffTimers()
+    timer = ParkingClimateTimer(
+        timer_id="a", ready_at_hour=8, ready_at_minute=30, activated=True, weekdays=(Weekday.FRIDAY,)
+    )
+    coordinator.data = SimpleNamespace(climate_timers=[timer])
+    assert coordinator.finished_climate_timers() == frozenset()
+    clock.now = ready + timedelta(seconds=8)
+    assert coordinator.finished_climate_timers() == {"a"}
+    coordinator.data = SimpleNamespace(climate_timers=[])
+    assert coordinator.finished_climate_timers() == frozenset()

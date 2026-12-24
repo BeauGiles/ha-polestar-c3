@@ -1241,7 +1241,9 @@ class PolestarNextClimateTimerSensor(PolestarEntity, SensorEntity):
 
     def _next(self):
         timers = self.coordinator.data.climate_timers if self.coordinator.data else []
-        return next_climate_timer(timers, dt_util.now(), dt_util.DEFAULT_TIME_ZONE)
+        return next_climate_timer(
+            timers, dt_util.now(), dt_util.DEFAULT_TIME_ZONE, self.coordinator.finished_climate_timers()
+        )
 
     @property
     def native_value(self):

@@ -82,6 +82,8 @@ async def test_climate_timer_changes_are_recorded(monkeypatch):
     coordinator.has_climate_timers = True
     coordinator.climate_timers = True
     coordinator._schedule_background_refresh = lambda *attrs: None
+    forgotten = []
+    coordinator.one_off_timers = SimpleNamespace(forget=forgotten.append)
     sent = []
 
     async def set_timer(timer):
@@ -95,6 +97,7 @@ async def test_climate_timer_changes_are_recorded(monkeypatch):
     coordinator.vehicle.delete_climate_timer = delete_timer
     timer = ParkingClimateTimer(timer_id="1", weekdays=(Weekday.MONDAY,), repeat=True, activated=True)
     assert await coordinator.async_set_climate_timer(timer) == 1
+    assert forgotten == ["1"]  # its day is worked out afresh
     last = coordinator.data.last_command
     assert (last.command, last.result, last.message) == ("Set climate timer", "success", "")
 

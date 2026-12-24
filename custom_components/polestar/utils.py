@@ -1004,13 +1004,16 @@ def release_notes(text: str | None) -> str | None:
 
 
 def next_climate_timer(
-    timers: list[ParkingClimateTimer], now: datetime, tz: tzinfo
+    timers: list[ParkingClimateTimer], now: datetime, tz: tzinfo, finished: frozenset[str] = frozenset()
 ) -> tuple[datetime, ParkingClimateTimer] | None:
-    """The switched-on timer that next has the car ready, and when (a timer without days runs every day)."""
+    """The switched-on timer that next has the car ready, and when (a timer without days runs every day).
+
+    ``finished`` are one-off timers that have run but still say they are on (see one_off_timers.py).
+    """
     best: tuple[datetime, ParkingClimateTimer] | None = None
     start = now.astimezone(tz)
     for timer in timers:
-        if not timer.activated:
+        if not timer.activated or timer.timer_id in finished:
             continue
         days = {int(day) - 1 for day in timer.weekdays if int(day) > 0}
         at = dt_time(hour=timer.ready_at_hour, minute=timer.ready_at_minute, tzinfo=tz)
