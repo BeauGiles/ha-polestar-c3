@@ -39,9 +39,15 @@ class TargetSocServiceClient:
 
     @staticmethod
     def _parse(data: bytes) -> TargetSocResponse:
-        """Parse a GetTargetSoc response (targetSoc message at field 3)."""
+        """Parse a GetTargetSoc response.
+
+        The car's own target is at field 3 (targetSoc). A change it hasn't confirmed yet is at field 4
+        (pendingTargetSoc), the same message.
+        """
         raw = decode(data)
         payload = raw.get(3)
+        pending = raw.get(4)
+        pending_level = int(decode(pending).get(1, 0) or 0) or None if isinstance(pending, bytes) else None
         if isinstance(payload, bytes):
             # inner targetSoc: {1: batteryChargeTargetLevel, 2: settingType, ...}
             inner = decode(payload)
@@ -54,8 +60,9 @@ class TargetSocServiceClient:
                 setting_type=setting_type,
                 updated_at=int(inner.get(3, 0) or 0),
                 source=inner[4].decode("utf-8", "replace") if isinstance(inner.get(4), bytes) else "",
+                pending_level=pending_level,
             )
-        return TargetSocResponse()
+        return TargetSocResponse(pending_level=pending_level)
 
     async def get(self) -> TargetSocResponse:
         metadata = await self._connection.get_metadata(self._vin)

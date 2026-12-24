@@ -39,6 +39,7 @@ class TargetSocResponse(ProtoMessage, schema={
     setting_type: ChargeTargetLevelSettingType = ChargeTargetLevelSettingType.UNSPECIFIED
     updated_at: int = 0  # epoch ms the backend last changed it, from GetTargetSoc (not on the wire here)
     source: str = ""  # who made that change: "mapp" (the app) or "car", from GetTargetSoc
+    pending_level: int | None = None  # a new target the car hasn't confirmed yet, from GetTargetSoc
 
 
 # -- Amp Limit --
