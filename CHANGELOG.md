@@ -6,6 +6,10 @@ Dates are 2026.
 
 ## Unreleased
 
+### Fixed
+
+- For the first 5 minutes after the computer running Home Assistant starts up, the live streams no longer reconnect as if a command had just been sent. It only cost a few extra requests.
+
 ## 0.7.3b8 (24 December)
 
 Updating needs nothing: no entity IDs change.
