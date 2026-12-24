@@ -10,7 +10,7 @@ These two example automations give you:
 | Activity | Shows | Ends |
 | --- | --- | --- |
 | **Charging** | State of charge as a progress bar, charge power in the title, a countdown to the estimated finish, the charge target | "Charged" (audible) when finished, "Paused" (audible) if charging stops while still plugged in; cleared on unplug, or 30 min after "Charged" |
-| **Climate** (preconditioning) | A countdown of the climate time left, what it is doing (cooling, heating or ventilating), what started it, outside temperature | Cleared immediately if stopped early, otherwise "Done" and cleared 5 min later, or as soon as a door opens |
+| **Climate** (preconditioning) | A countdown of the climate time left, what it is doing (heating, cooling or ventilating) with a matching icon, the target temperature, outside temperature | Cleared immediately if stopped early, otherwise "Done" and cleared 5 min later, or as soon as a door opens |
 
 > [!NOTE]
 > The same payload works on **both iOS and Android**: the Companion app on each
@@ -40,7 +40,7 @@ These two example automations give you:
 | `sensor.polestar_2_abc123_time_to_full_charge` | Minutes until full (the target, not necessarily 100%) |
 | `sensor.polestar_2_abc123_charging_power` | Watts |
 | `number.polestar_2_abc123_target_soc` | Charge limit (%) |
-| `switch.polestar_2_abc123_climate` | Attributes `ends_at` and `start_reason` |
+| `switch.polestar_2_abc123_climate` | Attributes `ends_at` and `target_temperature` |
 | `sensor.polestar_2_abc123_climate_action` | Cooling, heating or ventilating |
 | `sensor.polestar_2_abc123_outside_temperature` | Optional, outside temperature |
 | `binary_sensor.polestar_2_abc123_any_door_open` | Optional, ends the climate activity when a door opens |
@@ -267,8 +267,10 @@ The countdown counts down to the `ends_at` attribute of the Climate switch, the
 time the car says the climate stops (it is only there while the climate runs). The
 car's own `runtime_left_minutes` stays at the full duration while it runs, so it is
 only the fallback. The message says what the car is doing (the **Climate action**
-sensor: Cooling, Heating or Ventilating), what started it (`start_reason`: Timer,
-Now from remote, Now from hmi or Keep climate) and the outside temperature. It needs
+sensor) with the target temperature, then the outside temperature, for example
+`Heating to 22°C · 13°C outside`. The icon is a flame for heating, a snowflake for
+cooling and a fan otherwise. To show what started it as well, add the switch's
+`start_reason` attribute to the message. It needs
 Polestar C3 0.7.0 or later; with an older version, use `binary_sensor.polestar_2_abc123_climate_active`
 and `sensor.polestar_2_abc123_climate_time_remaining` instead.
 
@@ -299,6 +301,10 @@ triggers:
     from: "off"
     to: "on"
     id: clear
+  - trigger: state
+    entity_id: sensor.polestar_2_abc123_climate_action
+    to: [heating, cooling, ventilating]
+    id: action
   - trigger: time_pattern
     minutes: /5
     id: update
@@ -378,12 +384,16 @@ actions:
               ends: "{{ as_timestamp(state_attr('switch.polestar_2_abc123_climate', 'ends_at'), 0) | int }}"
               mins_attr: "{{ state_attr('switch.polestar_2_abc123_climate', 'runtime_left_minutes') | int(0) }}"
               finish: "{{ ends if ends > 0 else (now().timestamp() + mins_attr * 60) | int }}"
-              action_word: >-
-                {% set a = states('sensor.polestar_2_abc123_climate_action') %}
-                {{ a | capitalize if a in ['heating', 'cooling', 'ventilating'] else 'Climate' }}
-              source: >-
-                {% set r = state_attr('switch.polestar_2_abc123_climate', 'start_reason') | string %}
-                {{ '' if r in ['', 'None', 'undefined'] else r | replace('_', ' ') | capitalize }}
+              climate_action: "{{ states('sensor.polestar_2_abc123_climate_action') }}"
+              target: "{{ state_attr('switch.polestar_2_abc123_climate', 'target_temperature') | float(none) }}"
+              doing: >-
+                {% if climate_action in ['heating', 'cooling'] %}
+                  {{ climate_action | capitalize }}{{ ' to ' ~ (target | round(0) | int) ~ '°C' if target is not none else '' }}
+                {% elif climate_action == 'ventilating' %}
+                  Ventilating
+                {% else %}
+                  Pre-conditioning
+                {% endif %}
               outside: "{{ states('sensor.polestar_2_abc123_outside_temperature') | float(none) }}"
           - repeat:
               for_each: "{{ devices }}"
@@ -392,17 +402,17 @@ actions:
                   data:
                     title: Polestar · Climate
                     message: >-
-                      {{ [action_word, source,
+                      {{ [doing,
                           (outside | round(0) | int ~ '°C outside') if outside is not none else '']
                          | select | join(' · ') }}
                     data:
                       tag: polestar-climate
                       live_update: true
-                      critical_text: A/C
+                      critical_text: "{{ {'heating': 'Heat', 'cooling': 'Cool', 'ventilating': 'Fan'}.get(climate_action, 'A/C') }}"
                       chronometer: "{{ finish > now().timestamp() }}"
                       when: "{{ finish }}"
                       when_relative: false
-                      notification_icon: mdi:fan
+                      notification_icon: "{{ {'heating': 'mdi:fire', 'cooling': 'mdi:snowflake'}.get(climate_action, 'mdi:fan') }}"
                       notification_icon_color: "{{ accent }}"
                       color: "{{ accent }}"
                       progress_bar_color: "{{ accent }}"
