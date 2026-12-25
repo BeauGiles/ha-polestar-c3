@@ -31,8 +31,58 @@ async def test_stop_before_the_car_starts_is_sent_again_when_it_starts(monkeypat
 
     assert coordinator._check_early_stop(STARTING) is True
     assert sent == [True]
-    # Only once.
-    assert coordinator._check_early_stop(RUNNING) is False
+    assert coordinator._check_early_stop(STARTING) is False  # once while it starts
+
+
+@pytest.mark.asyncio
+async def test_a_stop_ignored_while_starting_is_sent_again_once_it_runs(monkeypatch):
+    """25 Dec 2026: a Polestar 2 ignored a stop 2 s after a start and the one sent again at "start attempt"."""
+    coordinator, vehicle = _climate_coordinator(monkeypatch, IDLE)
+    sent = _watching(coordinator)
+    await coordinator.async_start_climate()
+    await coordinator.async_stop_climate()
+    for climate, stops in ((STARTING, 1), (RUNNING, 2), (RUNNING, 2)):
+        coordinator.data = SimpleNamespace(climate=climate)
+        coordinator._check_early_stop(climate)
+        assert len(sent) == stops
+        await coordinator._async_resend_stop()  # sending it doesn't start or end the watch
+    assert coordinator._early_stop_at is None
+
+
+@pytest.mark.asyncio
+async def test_a_stop_sent_while_starting_is_sent_again_once_it_runs(monkeypatch):
+    coordinator, vehicle = _climate_coordinator(monkeypatch, STARTING)
+    sent = _watching(coordinator)
+    await coordinator.async_stop_climate()
+    assert coordinator._check_early_stop(STARTING) is False
+    assert coordinator._check_early_stop(RUNNING) is True
+    assert sent == [True]
+
+
+@pytest.mark.asyncio
+async def test_a_stop_that_worked_leaves_a_later_start_alone(monkeypatch):
+    coordinator, vehicle = _climate_coordinator(monkeypatch, IDLE)
+    sent = _watching(coordinator)
+    await coordinator.async_start_climate()
+    await coordinator.async_stop_climate()
+    for climate in (IDLE, STARTING, IDLE, STARTING, RUNNING):  # the second start is from the app
+        coordinator._check_early_stop(climate)
+    assert sent == [True]
+
+
+@pytest.mark.asyncio
+async def test_a_climate_that_runs_while_the_stop_is_sent_is_stopped_again(monkeypatch):
+    coordinator, vehicle = _climate_coordinator(monkeypatch, IDLE)
+    sent = _watching(coordinator)
+    await coordinator.async_start_climate()
+    stop = vehicle.stop_climate
+
+    async def slow_stop():
+        coordinator.data.climate = RUNNING
+        return await stop()
+
+    vehicle.stop_climate = slow_stop
+    await coordinator.async_stop_climate()
     assert sent == [True]
 
 
@@ -83,7 +133,7 @@ async def test_a_new_start_cancels_the_watch(monkeypatch):
 
 
 @pytest.mark.asyncio
-async def test_the_resend_stops_the_climate_and_ends_the_watch(monkeypatch):
+async def test_the_resend_stops_the_climate(monkeypatch):
     coordinator, vehicle = _climate_coordinator(monkeypatch, IDLE)
     await coordinator.async_start_climate()
     await coordinator.async_stop_climate()
@@ -92,7 +142,6 @@ async def test_the_resend_stops_the_climate_and_ends_the_watch(monkeypatch):
     await coordinator._async_resend_stop()
 
     assert vehicle.stops == 2
-    assert coordinator._early_stop_at is None
 
 
 @pytest.mark.asyncio
