@@ -6,6 +6,10 @@ Dates are 2026.
 
 ## Unreleased
 
+## 0.7.3b12 (25 December)
+
+Updating needs nothing: no entity IDs change.
+
 ### Fixed
 
 - A climate start sent just after a stop is followed even if the car hasn't reported the stop yet, so it is sent again, or shown as `failed`, when the car doesn't act on it. It could be lost with **Last command** still on `sent`. Seen on a Polestar 2 with a start 2 seconds after a stop.
