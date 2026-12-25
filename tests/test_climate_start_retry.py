@@ -185,3 +185,24 @@ async def test_a_second_start_that_fails_shows_only_its_own_failure(monkeypatch)
     run.vehicle.start_climate = broken
     await run.tasks.pop()
     assert run.slept == [20.0] and run.failures == []
+
+
+@pytest.mark.asyncio
+async def test_a_start_before_the_car_reports_a_stop_is_followed(monkeypatch):
+    """25 Dec 2026: a Polestar 2 dropped a start sent 2 s after a stop, while its last reading still said running."""
+    run = _retrying(monkeypatch, waits=(_climate_becomes(IDLE), _climate_becomes(RUNNING)), climate=RUNNING)
+    await run.car.async_stop_climate(only_if_on=True)
+    run.tasks.clear()
+    await run.car.async_start_climate(only_if_off=True)
+    await run.tasks.pop()
+    assert len(run.vehicle.starts) == 2 and run.failures == []
+
+
+@pytest.mark.asyncio
+async def test_a_restart_the_car_begins_is_not_sent_again(monkeypatch):
+    run = _retrying(monkeypatch, waits=(_climate_becomes(RUNNING),), climate=RUNNING)
+    await run.car.async_stop_climate(only_if_on=True)
+    run.tasks.clear()
+    await run.car.async_start_climate(only_if_off=True)
+    await run.tasks.pop()
+    assert len(run.vehicle.starts) == 1 and run.failures == []
