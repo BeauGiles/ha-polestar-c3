@@ -1911,7 +1911,8 @@ class PolestarCoordinator(DataUpdateCoordinator[PolestarVehicleData]):
         self._early_stop_at = None  # a new start overrides an earlier stop
         self._last_started_values = values
         self._schedule_background_refresh("climate")
-        if _climate_starting_or_running(self._climate()):
+        # Just after a stop, "running" may be the reading from before it, and the car can drop a start sent this soon.
+        if _climate_starting_or_running(self._climate()) and not self.command_guard.sent_lately("stop_climate"):
             self._start_watch().end()  # new settings for a running climate: nothing to wait for
         else:
             self._follow_climate_start(values)
