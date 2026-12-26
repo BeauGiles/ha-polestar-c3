@@ -6,30 +6,49 @@ Dates are 2026.
 
 ## Unreleased
 
-## 0.7.3b13 (25 December)
+## 0.7.3 (26 December)
 
-Updating needs nothing: no entity IDs change.
+Everything since 0.7.2, gathered from the 0.7.3 betas. Updating needs nothing: no entity IDs change.
+
+### Added
+
+- **Charging** diagnostic binary sensor, on while the car is charging. Home Assistant uses it to show the car's battery icon as charging, for example at the top of the device page, which a switch can't do. The **Charging** switch stays as it is.
+- **Charging current** has a `phases` attribute: 1 or 3 while charging on AC, otherwise empty. The current is per phase, so 6 A is about 1.4 kW on one phase and 4.3 kW on three. Worked out from one Polestar 2, so please say if it doesn't match your charger (see [TESTING.md](TESTING.md)).
+- **Target SoC** has a `pending_target` attribute while the car hasn't confirmed a new target yet. It is left out the rest of the time. Not seen on a real car yet.
+- The event history in the diagnostics names each door, window and lock that changes, for example `lookout change: exterior.central_lock.lock_status: LOCKED -> UNLOCKED`. It only said that something on the exterior had changed.
+
+### Changed
+
+- **Climate** started from the Polestar app or by a timer shows sooner. While parked, the climate stream now reconnects after 1 minute instead of 5, and while charging it stays live. This is about 275 more requests a day.
+- **Charger connection** and **Charging status** show sooner after plugging in a parked car. The battery stream now reconnects after 30 seconds instead of 5 minutes while parked, as plugging in doesn't show on the doors and locks stream. This is about 370 more requests a day.
+- Fewer requests while plugged in: charging errors are listened for during the 5 minutes after plugging in and after a command from Home Assistant, not the whole time the car is plugged in. **Last charging error** may miss an error from a change made in the app later in a charge.
+- The climate [Live Activity](docs/live-activities.md) example shows the target temperature (`Heating to 22°C`, or `Cool 22°C` in its short text) and a flame, snowflake or fan to match what the car is doing, and refreshes when that changes. It says "Starting climate" until the car reports what it is doing, and no longer shows what started the climate.
+- The documents are shorter and up to date. [Backends and services](docs/backends.md) now lists the services the integration calls.
+- Starts a little faster: four lookups about the car run at the same time instead of one after another.
+- **Climate action** showing Heating is confirmed on a Polestar 2.
+- While parked, the air purification stream reconnects after 15 minutes instead of 5. A trip ending or climate starting still wakes it at once.
+- A door, lock or climate change keeps the streams quick for 3 minutes instead of 5.
+- The parked location is read every 30 minutes, instead of every 15 while parked and on every poll while in use. During a drive it is still the previous spot. It is still read 1 and 3 minutes after a trip.
+- **Time to charge for trip** and **Time to minimum SoC** show as unknown instead of 0 when the car gives no time, which is whenever no trip needs a charge or no minimum SoC applies.
+- The diagnostics download keeps the car's visual id.
+- The diagnostics event history leaves out routine stream reconnects, which happen every 2 minutes or so and filled most of its 5,000 lines, so it covers a full day. The first connection, early closes, failures and recoveries are still listed.
+- The event history leaves out pushed updates that changed nothing. `pushed_updates` in the diagnostics still counts them.
+- The event history also shows when a field nobody has mapped yet appears, changes or goes away.
+- When the car reports driving for under a minute, it counts as a trip only once the odometer has moved. Getting in or opening a door can report driving for a few seconds, and each time set off 5 minutes of quick updates and two reads of the parked location.
+- The climate countdown no longer counts as someone using the car, so streams settle as soon as the climate stops. Starting and stopping the climate still counts.
+- **Vehicle info** and the diagnostics download name what the app offers when the car changes hands (`c3_end_ownership_actions`), for example `remove_app_access`.
+- The **create, update and delete charge location** actions are refused until the car has a saved charge location: save the first one in the Polestar app. The car record doesn't say whether a car supports charge locations (a Polestar 2's allows 20 though the app offers none), so a saved one is the only sure sign. Update and delete also refuse an id the car doesn't have, and list the saved ones.
+- `wakes` in the diagnostics counts only what cut a stream's wait short, and no longer every reading during a drive.
+- `sections_without_data` in the diagnostics lists only what the car supports but hasn't given yet. Sections the car doesn't support are in `unsupported_fetches`, and those it had nothing for on the first poll, whose entities are hidden, are in the new `hidden_sections` (#193).
 
 ### Fixed
 
-- Turning the climate off a few seconds after turning it on no longer leaves it running. The car can ignore a stop while the climate is starting, so the stop is now sent again once the climate runs. Seen on a Polestar 2 with a stop 2 seconds after a start.
-
-## 0.7.3b12 (25 December)
-
-Updating needs nothing: no entity IDs change.
-
-### Fixed
-
-- A climate start sent just after a stop is followed even if the car hasn't reported the stop yet, so it is sent again, or shown as `failed`, when the car doesn't act on it. It could be lost with **Last command** still on `sent`. Seen on a Polestar 2 with a start 2 seconds after a stop.
-
-## 0.7.3b11 (25 December)
-
-Updating needs nothing: no entity IDs change.
-
-### Fixed
-
-- **Next climate timer** no longer jumps a week ahead when a timer that runs once has just run and the car hasn't switched it off yet. It showed that date until the timers were next read. The timer's calendar did the same.
+- Home Assistant no longer uses a full processor core for minutes at a time while the car is unplugged and in use or just parked, mostly in the 5 minutes after a trip. The charging error listener was checking over and over instead of waiting. This began on 29 November.
+- An outage at Polestar's sign-in service no longer asks you to sign in again or stops updates. The last readings are kept, and it tries again by itself. You are still asked when the sign-in is refused or needs another step.
+- Climate starts and stops the car ignores are followed up. A start the car takes but never acts on is sent once more, 20 seconds later, including one sent just after a stop. If the climate still hasn't started after another 100 seconds, **Last command** shows `failed` with the reason and any error the car reports, and a notification says so. It used to stay on `sent` or `success` with the climate off. Stopping the climate cancels the second try, and a stop sent while the climate is starting is sent again once it runs, so turning it off a few seconds after turning it on no longer leaves it running.
 - A command that undoes the one just sent is no longer dropped. Unlocking within a few seconds of locking (or the reverse), or starting the climate or charging just after stopping it, was skipped because the car's last reading still showed the old state.
+- When Polestar's servers don't reply to a settings read, **Target SoC**, the charging current limit, the charging schedule and the climate timers keep their last value. They used to change to 0, off or none until the next good read.
+- **Next climate timer** no longer jumps a week ahead when a timer that runs once has just run and the car hasn't switched it off yet. It showed that date until the timers were next read. The timer's calendar did the same.
 - After a charging or air purification command, the car is read again until it reports a change, up to about two minutes. The reads stopped after the first one, so a slower change could show late.
 - A calendar event with an end date is refused with the reason, whatever way the date is written. Most gave an unknown error.
 - A software update command that fails shows a readable error, and these commands now appear in **Last command**.
@@ -37,39 +56,6 @@ Updating needs nothing: no entity IDs change.
 - The demo car has an odometer reading, and its charging and charge location commands work.
 - **Start climate** and the other actions that take a car accept a target: the car itself, or any of its entities. They refused both, and only worked with an entity or VIN given under `data`.
 - The example Live Activity automations and the README use the entity IDs a new install gets.
-
-### Changed
-
-- The documents are shorter and up to date. [Backends and services](docs/backends.md) now lists the services the integration calls.
-
-## 0.7.3b10 (24 December)
-
-Updating needs nothing: no entity IDs change.
-
-### Fixed
-
-- A climate start that the car takes but never acts on is sent once more, 20 seconds later. If the climate still hasn't started after another 100 seconds, **Last command** shows `failed` with the reason and any error the car reports, and a notification says so. It used to stay on `sent` or `success` with the climate off. Seen on a Polestar 2 and an XC40 when the start follows a charging schedule change by about 3 seconds. Stopping the climate cancels the second try.
-
-## 0.7.3b9 (24 December)
-
-Updating needs nothing: no entity IDs change.
-
-### Added
-
-- **Target SoC** has a `pending_target` attribute while the car hasn't confirmed a new target yet. It is left out the rest of the time. Not seen on a real car yet.
-
-### Changed
-
-- Fewer requests while plugged in: charging errors are listened for during the 5 minutes after plugging in and after a command from Home Assistant, not the whole time the car is plugged in. **Last charging error** may miss an error from a change made in the app later in a charge.
-- Starts a little faster: four lookups about the car run at the same time instead of one after another.
-- The climate [Live Activity](docs/live-activities.md) example shows the target temperature (`Heating to 22°C`) and a flame, snowflake or fan to match what the car is doing, and refreshes when that changes. It no longer shows what started the climate.
-- The climate Live Activity example says "Starting climate" until the car reports what it is doing, and its short text has the target temperature (`Cool 22°C`), because the iOS lock screen hides the message during a countdown.
-- **Climate action** showing Heating is confirmed on a Polestar 2.
-
-### Fixed
-
-- An outage at Polestar's sign-in service no longer asks you to sign in again or stops updates. The last readings are kept, and it tries again by itself. You are still asked when the sign-in is refused or needs another step.
-- When Polestar's servers don't reply to a settings read, **Target SoC**, the charging current limit, the charging schedule and the climate timers keep their last value. They used to change to 0, off or none until the next good read.
 - Changing two parts of the charging schedule quickly, such as the start and then the stop time, keeps both. The second change used to send the old value of the first one again. The same goes for the climate timer settings (temperature, seat and steering wheel heating, battery preconditioning).
 - For the first 5 minutes after the computer running Home Assistant starts up, the live streams no longer reconnect as if a command had just been sent. It only cost a few extra requests.
 - How the car is being used is read every minute while you use the car and its live stream is down, as intended. It never started unless live updates were turned off. **Target SoC** and the charging current limit now follow the **Settings check interval** option with live updates off too.
@@ -80,103 +66,20 @@ Updating needs nothing: no entity IDs change.
 - A climate timer that runs once shows on its calendar only on the day it runs. It used to appear in every week.
 - An update that is downloaded or scheduled can be installed from Home Assistant, which refused because it counted as already in progress.
 - The 5 minute refresh in the climate Live Activity example no longer runs while the climate is off. If it landed just as the climate stopped, it could cut off the "Climate finished" message or leave the activity showing.
-
-## 0.7.3b7 (23 December)
-
-Updating needs nothing: no entity IDs change.
-
-### Fixed
-
 - Changing the account with **Reconfigure** uses the new account. The old account's saved sign-in was kept and used instead.
 - Starting and stopping the climate, and changing the charging schedule, are refused while the car can't take commands, time out after 30 seconds, and show as `failed` in **Last command** when they fail. The other commands already did this.
 - **Last command** changes to `failed` when the car reports later that it didn't complete a command. It kept showing `sent`.
 - Changing the charging schedule before it has been read from the car is refused. It used to send midnight for the times it didn't know, replacing the car's own. The Set charging schedule action still works then if you give both times.
 - A live stream that gets "too many requests" waits out the pause (5 minutes or more, for polling too) and doesn't count it towards giving up. It used to retry after 30 seconds and stop after 10 attempts.
 - **Address** is looked up at most once a minute, including when a lookup fails. While the address service was refusing requests it was asked again at every update.
-
-## 0.7.3b6 (23 December)
-
-Updating needs nothing: no entity IDs change.
-
-### Added
-
-- The event history in the diagnostics names each door, window and lock that changes, for example `lookout change: exterior.central_lock.lock_status: LOCKED -> UNLOCKED`. It only said that something on the exterior had changed.
-
-### Fixed
-
 - `api_calls` in the diagnostics counts from when the integration was last set up. Reloading it without restarting Home Assistant kept the old counts, which skewed the daily rate.
+- Drives of over 30 minutes no longer restart the odometer, climate and air purification streams, with a warning in the log each time. They are held on purpose until the trip ends.
+- Logs name the car by the last 6 characters of its VIN, as its device name does, instead of the whole VIN.
+- While the car charges, only the battery, charging error and climate streams stay live. Each battery update (about every 13 seconds) also woke the usage mode, air purification, odometer and location streams, so they reconnected every 2 minutes instead of every 7 to 17. This saves about 80 requests per hour of charging. Plugging in, unlocking, driving, climate and commands still wake them.
 
 ### Removed
 
 - `poll_active` in the diagnostics. It said true whenever the car was charging, even while polling at the idle rate. `update_interval_seconds` gives the rate in use, and the event history shows each change.
-
-## 0.7.3b5 (22 December)
-
-Updating needs nothing: no entity IDs change.
-
-### Added
-
-- **Charging current** has a `phases` attribute: 1 or 3 while charging on AC, otherwise empty. The current is per phase, so 6 A is about 1.4 kW on one phase and 4.3 kW on three. Worked out from one Polestar 2, so please say if it doesn't match your charger (see [TESTING.md](TESTING.md)).
-
-### Fixed
-
-- Home Assistant no longer uses a full processor core for minutes at a time while the car is unplugged and in use or just parked, mostly in the 5 minutes after a trip. The charging error listener was checking over and over instead of waiting. This began on 29 November.
-- Drives of over 30 minutes no longer restart the odometer, climate and air purification streams, with a warning in the log each time. They are held on purpose until the trip ends.
-- `wakes` in the diagnostics, and the matching event history lines, no longer count every reading during a drive. The streams held until the trip ends were counted as waiting.
-- Logs name the car by the last 6 characters of its VIN, as its device name does, instead of the whole VIN.
-
-## 0.7.3b4 (21 December)
-
-Updating needs nothing: no entity IDs change.
-
-### Changed
-
-- While parked, the air purification stream reconnects after 15 minutes instead of 5. A trip ending or climate starting still wakes it at once.
-- A door, lock or climate change keeps the streams quick for 3 minutes instead of 5.
-- The parked location is read every 30 minutes, instead of every 15 while parked and on every poll while in use. During a drive it is still the previous spot. It is still read 1 and 3 minutes after a trip.
-- **Time to charge for trip** and **Time to minimum SoC** show as unknown instead of 0 when the car gives no time, which is whenever no trip needs a charge or no minimum SoC applies.
-- The diagnostics download keeps the car's visual id.
-- The diagnostics event history leaves out routine stream reconnects, which happen every 2 minutes or so and filled most of its 5,000 lines, so it covers a full day. The first connection, early closes, failures and recoveries are still listed.
-- The event history leaves out pushed updates that changed nothing. `pushed_updates` in the diagnostics still counts them.
-- `wakes` in the diagnostics counts only what cut a stream's wait short.
-- The event history also shows when a field nobody has mapped yet appears, changes or goes away.
-- When the car reports driving for under a minute, it counts as a trip only once the odometer has moved. Getting in or opening a door can report driving for a few seconds, and each time set off 5 minutes of quick updates and two reads of the parked location.
-- The climate countdown no longer counts as someone using the car, so streams settle as soon as the climate stops. Starting and stopping the climate still counts.
-- **Vehicle info** and the diagnostics download name what the app offers when the car changes hands (`c3_end_ownership_actions`), for example `remove_app_access`.
-
-## 0.7.3b3 (19 December)
-
-Updating needs nothing: no entity IDs change.
-
-### Changed
-
-- **Climate** started from the Polestar app or by a timer shows sooner. While parked, the climate stream now reconnects after 1 minute instead of 5, and while charging it stays live. This is about 275 more requests a day.
-
-### Fixed
-
-- While the car charges, only the battery, charging error and climate streams stay live. Each battery update (about every 13 seconds) also woke the usage mode, air purification, odometer and location streams, so they reconnected every 2 minutes instead of every 7 to 17. This saves about 80 requests per hour of charging. Plugging in, unlocking, driving, climate and commands still wake them.
-
-## 0.7.3b2 (19 December)
-
-Updating needs nothing: no entity IDs change.
-
-### Added
-
-- **Charging** diagnostic binary sensor, on while the car is charging. Home Assistant uses it to show the car's battery icon as charging, for example at the top of the device page, which a switch can't do. The **Charging** switch stays as it is.
-
-### Changed
-
-- Diagnostics list the `hidden_sections`: the ones the car had nothing for on the first poll, whose entities are hidden (for example charge locations on a car with none saved). They are no longer in `sections_without_data`.
-- **Charger connection** and **Charging status** show sooner after plugging in a parked car. The battery stream now reconnects after 30 seconds instead of 5 minutes while parked, as plugging in doesn't show on the doors and locks stream. This is about 370 more requests a day.
-
-## 0.7.3b1 (18 December)
-
-Updating needs nothing: no entity IDs change.
-
-### Changed
-
-- The **create, update and delete charge location** actions are refused until the car has a saved charge location: save the first one in the Polestar app. The car record doesn't say whether a car supports charge locations (a Polestar 2's allows 20 though the app offers none), so a saved one is the only sure sign. Update and delete also refuse an id the car doesn't have, and list the saved ones.
-- `sections_without_data` in diagnostics leaves out the sections the car doesn't support, which are already in `unsupported_fetches`, so it lists only what the car supports but hasn't given yet (#193).
 
 ## 0.7.2 (18 December)
 
