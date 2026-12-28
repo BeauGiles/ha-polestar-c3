@@ -12,6 +12,7 @@ from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
 from .const import DOMAIN
 from .entity import PolestarEntity
+from .zone_only import zones_containing
 
 PARALLEL_UPDATES = 0
 
@@ -70,13 +71,32 @@ class PolestarDeviceTracker(PolestarEntity, TrackerEntity):
         return getattr(self.coordinator.data, self.entity_description.data_attr)
 
     @property
+    def _zone_only(self) -> bool:
+        return getattr(self.coordinator, "zone_only", False)
+
+    @property
+    def in_zones(self) -> list[str] | None:
+        """With Zone only location, the zones the car is in, in place of its coordinates."""
+        if not self._zone_only:
+            return None
+        location = self.location_data
+        coord = location.coordinate if location else None
+        if coord is None or coord.latitude is None or coord.longitude is None:
+            return None
+        return zones_containing(self.hass, coord.latitude, coord.longitude)
+
+    @property
     def latitude(self) -> float | None:
+        if self._zone_only:
+            return None
         location = self.location_data
         coord = location.coordinate if location else None
         return coord.latitude if coord else None
 
     @property
     def longitude(self) -> float | None:
+        if self._zone_only:
+            return None
         location = self.location_data
         coord = location.coordinate if location else None
         return coord.longitude if coord else None
@@ -84,7 +104,7 @@ class PolestarDeviceTracker(PolestarEntity, TrackerEntity):
     @property
     def extra_state_attributes(self) -> dict[str, int | None]:
         location = self.location_data
-        if location is None:
+        if location is None or self._zone_only:
             return {}
         return {
             "heading": location.heading,
