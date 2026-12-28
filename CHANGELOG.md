@@ -6,6 +6,14 @@ Dates are 2026.
 
 ## Unreleased
 
+## 0.7.4b2 (28 December)
+
+Updating needs nothing: no entity IDs change.
+
+### Fixed
+
+- Saving the options, or otherwise reloading the integration, no longer leaves it failing to load with `module 'custom_components.polestar.time' has no attribute 'time'`.
+
 ## 0.7.4b1 (28 December)
 
 Updating needs nothing: no entity IDs change.

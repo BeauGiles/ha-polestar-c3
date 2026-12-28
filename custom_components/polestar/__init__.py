@@ -3,8 +3,8 @@
 from __future__ import annotations
 
 import sys
-import time
 from pathlib import Path
+from time import time as wall_clock  # not `import time`: the time platform takes that name
 
 # The polestar_api library is vendored under vendor/ rather than installed
 # from PyPI, so this integration's fixes don't depend on a release of the
@@ -73,7 +73,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     if entry.data.get(CONF_DEMO):
         return await _async_setup_demo(hass, entry)
 
-    api_calls_baseline = (grpc_call.CALL_COUNTS.copy(), time.time())  # so diagnostics count from here
+    api_calls_baseline = (grpc_call.CALL_COUNTS.copy(), wall_clock())  # so diagnostics count from here
     email = entry.data[CONF_EMAIL]
     password = entry.data[CONF_PASSWORD]
     configured_vin = entry.data[CONF_VIN]
