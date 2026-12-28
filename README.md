@@ -226,9 +226,20 @@ Open **Settings → Devices & Services → Polestar C3 → Configure**.
 | Settings check interval | 30 minutes (5 to 60) | How often charge and timer settings are read while parked and unplugged (every 5 minutes while in use or plugged in). A change made in Home Assistant shows at once; one made in the Polestar app shows within this time. |
 | Live updates | On | Keep streams open so changes arrive as they happen. Off polls only. |
 | Climate timers | Off | The car's parking climate timers. See [Climate timers](#climate-timers). |
+| Zone only location | Off | Reports only which Home Assistant zone the car is in. See [Zone only location](#zone-only-location). |
 | Registration plate | Empty | Shown on the device. |
 
 The car counts as active while charging (unless the battery stream already pushes the charge level), with the climate on, while in use (driving, or the car reports it is in use), and for 5 minutes after a trip.
+
+### Zone only location
+
+With this on, Home Assistant is told which zone the car is in and never where it is:
+
+- The location trackers show Home, the zone's name or Away, with no latitude, longitude, heading or altitude. The car is not on the map.
+- **Location address** shows the zone's name or Away. Nothing is sent to OpenStreetMap.
+- Charge location attributes have no coordinates.
+
+It needs Home Assistant 2026.6 or newer; on an older one the trackers show Unknown. It only changes what Home Assistant holds: Polestar still receives the car's position. History recorded before you turned it on stays until Home Assistant purges it.
 
 ### Climate timers
 

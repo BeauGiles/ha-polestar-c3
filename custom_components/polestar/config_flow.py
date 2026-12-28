@@ -32,6 +32,7 @@ from .const import (
     DEFAULT_UPDATE_INTERVAL,
     DOMAIN,
 )
+from .zone_only import CONF_ZONE_ONLY
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -130,6 +131,9 @@ class PolestarOptionsFlow(OptionsFlow):
                     ): bool,
                     vol.Optional(
                         CONF_CLIMATE_TIMERS, default=self.config_entry.options.get(CONF_CLIMATE_TIMERS, False)
+                    ): bool,
+                    vol.Optional(
+                        CONF_ZONE_ONLY, default=self.config_entry.options.get(CONF_ZONE_ONLY, False)
                     ): bool,
                     vol.Optional(
                         CONF_REGISTRATION_PLATE, description={"suggested_value": current_plate}

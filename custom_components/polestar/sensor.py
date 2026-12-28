@@ -55,6 +55,7 @@ from .const import CONF_REGISTRATION_PLATE, DOMAIN
 from .coordinator import LAST_COMMAND_RESULTS, PolestarVehicleData
 from .entity import PolestarEntity, async_filter_supported_entities, async_remove_registered_entities
 from . import geocode
+from .zone_only import AWAY, without_position
 from .utils import (
     CHARGING_BLIP_HOLD_SECONDS,
     hold_charging,
@@ -855,6 +856,8 @@ class PolestarSensor(PolestarEntity, SensorEntity):
             attrs.update(self.entity_description.vehicle_attrs_fn(self._vehicle))
         if self.coordinator.data is not None and self.entity_description.attrs_fn is not None:
             attrs.update(self.entity_description.attrs_fn(self.coordinator.data))
+        if getattr(self.coordinator, "zone_only", False):
+            attrs = without_position(attrs)
         if self._flagged_wrong():
             attrs["volvo_reports_wrong_value"] = True
         return attrs
@@ -1195,6 +1198,11 @@ class PolestarLocationAddress(PolestarEntity, SensorEntity):
         if position is None:
             return
         lat, lon = position
+        if getattr(getattr(self, "coordinator", None), "zone_only", False):
+            zone = geocode.zone_name(lat, lon, self._zones())
+            self._cached, self._cached_attrs = zone or AWAY, {"zone": zone} if zone else {}
+            self.async_write_ha_state()
+            return
         key = (round(lat, 4), round(lon, 4))  # about 10 m: ignore GPS jitter
         if key == self._last_key and self._cached is not None:
             return
