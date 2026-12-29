@@ -6,6 +6,14 @@ Dates are 2026.
 
 ## Unreleased
 
+## 0.7.4b4 (29 December)
+
+Updating needs nothing: no entity IDs change.
+
+### Added
+
+- **Location address** has a `parked_since` attribute: when the car parked there. It is left out while the car is driven. The car card shows it as "Parked since".
+
 ## 0.7.4b3 (29 December)
 
 **Location** is removed for cars that report only where they parked, so check anything that uses it. The address lookup stays on for existing setups.
