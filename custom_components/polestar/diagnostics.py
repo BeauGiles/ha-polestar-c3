@@ -253,6 +253,7 @@ def _coordinator_diagnostics(coordinator: PolestarCoordinator) -> dict[str, Any]
         "unsupported_streams": sorted(coordinator._unsupported_streams),
         "unsupported_commands": sorted(coordinator._unsupported_commands),
         "streams": _stream_diagnostics(coordinator),
+        "live_location": getattr(coordinator, "live_location", False),
         # Why streams resubscribe when they do (as Volvo C3 reports it), and whether slow reads use their in-use rates.
         "stream_pacing": coordinator.stream_pacing() if hasattr(coordinator, "stream_pacing") else None,
         "slow_readers_in_use_mode": getattr(coordinator, "slow_readers_in_use_mode", None),

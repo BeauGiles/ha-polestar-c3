@@ -58,6 +58,7 @@ from polestar_api.models.weather import WeatherReport
 
 from .command_guard import CommandGuard
 from .events import EventHistory, FieldWatch, StreamLog
+from .live_location import LiveLocationWatch
 from .const import (
     CONF_ACTIVE_INTERVAL,
     CONF_CLIMATE_TIMERS,
@@ -471,6 +472,8 @@ class PolestarCoordinator(DataUpdateCoordinator[PolestarVehicleData]):
     # Set from the options in __init__; class defaults keep a coordinator built without it (tests) on the safe side.
     climate_timers: bool = False
     has_climate_timers: bool = True
+    # The car has given a live position while driving, so it gets the Location tracker. Kept across restarts.
+    live_location: bool = False
     _disabled_fetches: frozenset[str] = frozenset()
 
     def __init__(
@@ -997,16 +1000,20 @@ class PolestarCoordinator(DataUpdateCoordinator[PolestarVehicleData]):
 
     def learned_unsupported(self) -> dict[str, Any]:
         """What this car answered "not supported" to, to keep across restarts (see unsupported_store.py)."""
-        return {
+        learned: dict[str, Any] = {
             "fetches": sorted(self._unsupported_fetches - self._record_unsupported_fetches),
             "streams": sorted(self._unsupported_streams),
         }
+        if self.live_location:
+            learned["live_location"] = True
+        return learned
 
     def restore_unsupported(self, saved: dict[str, Any] | None) -> None:
         """Start from what was learned before the restart, so the first poll doesn't ask again. The daily re-probe
         counts from when it was saved; the Refresh button re-probes at once."""
         if not saved:
             return
+        self.live_location = bool(saved.get("live_location"))
         self._unsupported_fetches.update(saved.get("fetches") or ())
         self._unsupported_streams.update(saved.get("streams") or ())
         age = max(0.0, time.time() - float(saved.get("saved_at") or 0.0))
@@ -1021,6 +1028,16 @@ class PolestarCoordinator(DataUpdateCoordinator[PolestarVehicleData]):
             return False
         self._last_unsupported_probe = now
         return True
+
+    def _watch_live_location(self, data: PolestarVehicleData, reading: Location | None) -> None:
+        """Note when the car turns out to report a live position (see live_location.py)."""
+        if self.live_location:
+            return
+        watch = self.__dict__.setdefault("_live_location_watch", LiveLocationWatch())
+        driving = bool(in_use(data.availability))
+        if watch.seen(time.monotonic(), driving=driving, location=reading, parked=data.parked_location):
+            self.live_location = True
+            self._event("live position seen while driving: adding the Location tracker")
 
     def _rate_limit(self) -> RateLimit:
         limit = self.__dict__.get("rate_limit")
@@ -1165,6 +1182,7 @@ class PolestarCoordinator(DataUpdateCoordinator[PolestarVehicleData]):
         # Start from the current data: an attr the poll did not return keeps its
         # value instead of being reset (ericyew 0da9bc1).
         data = replace(self.data or previous, **values)
+        self._watch_live_location(data, values.get("location"))
         self._unsupported_commands.clear()
         self._adapt_poll_interval(data)
         await self._restart_dead_streams()
@@ -1289,6 +1307,7 @@ class PolestarCoordinator(DataUpdateCoordinator[PolestarVehicleData]):
             self._applied_generations[attr] = generation
 
         previous = self.data or PolestarVehicleData()
+        self._watch_live_location(replace(previous, **fresh), fresh.get("location"))
         changed = {attr: value for attr, value in fresh.items() if getattr(previous, attr) != value}
         # Fields nobody has mapped yet don't count towards equality: record their changes and keep the latest reading,
         # so diagnostics don't show an old value.
