@@ -6,12 +6,12 @@ from dataclasses import dataclass
 
 from homeassistant.components.device_tracker import SourceType, TrackerEntity
 from homeassistant.config_entries import ConfigEntry
-from homeassistant.core import HomeAssistant
+from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers.entity import EntityDescription
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
 from .const import DOMAIN
-from .entity import PolestarEntity
+from .entity import PolestarEntity, async_remove_registered_entities
 from .zone_only import zones_containing
 
 PARALLEL_UPDATES = 0
@@ -24,8 +24,10 @@ class PolestarTrackerDescription(EntityDescription):
     data_attr: str = ""
 
 
+LIVE_KEY = "location"
+
 TRACKERS: tuple[PolestarTrackerDescription, ...] = (
-    PolestarTrackerDescription(key="location", translation_key="location", data_attr="location"),
+    PolestarTrackerDescription(key=LIVE_KEY, translation_key="location", data_attr="location"),
     PolestarTrackerDescription(key="parked_location", translation_key="parked_location", data_attr="parked_location"),
 )
 
@@ -35,13 +37,33 @@ async def async_setup_entry(
     entry: ConfigEntry,
     async_add_entities: AddEntitiesCallback,
 ) -> None:
-    """Set up Polestar device trackers."""
+    """Set up Polestar device trackers.
+
+    Every car has Parked location. Location is added once the car has given a live position while driving.
+    """
     data = hass.data[DOMAIN][entry.entry_id]
-    entities = []
     for coordinator in data["coordinators"].values():
-        for description in TRACKERS:
-            entities.append(PolestarDeviceTracker(coordinator, description))
-    async_add_entities(entities)
+        async_add_entities(
+            [PolestarDeviceTracker(coordinator, d) for d in TRACKERS if d.key != LIVE_KEY or coordinator.live_location]
+        )
+        if not coordinator.live_location:
+            # Earlier versions gave every car the tracker.
+            async_remove_registered_entities(hass, "device_tracker", [f"{coordinator.vehicle.vin}_{LIVE_KEY}"])
+            _add_when_live(entry, coordinator, async_add_entities)
+
+
+def _add_when_live(entry: ConfigEntry, coordinator, async_add_entities: AddEntitiesCallback) -> None:
+    added = False
+
+    @callback
+    def _check() -> None:
+        nonlocal added
+        if added or not coordinator.live_location:
+            return
+        added = True
+        async_add_entities([PolestarDeviceTracker(coordinator, d) for d in TRACKERS if d.key == LIVE_KEY])
+
+    entry.async_on_unload(coordinator.async_add_listener(_check))
 
 
 class PolestarDeviceTracker(PolestarEntity, TrackerEntity):

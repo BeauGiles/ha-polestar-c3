@@ -44,8 +44,8 @@ Reports of what works and what doesn't on your model are welcome. Please [open a
 | Last charging error⁴ | ✅ | ✅ |
 | Last command (how the car or Volvo answered the last command sent from Home Assistant: sent or failed with the reason; done or delivered when the reply says so) | ✅ | ✅ |
 | Saved charge locations, "at charge location" | 🧪 ◐ | 🧪 ◐ |
-| Location, with address | ✅ | ✅ |
-| Parked location, as a tracker of its own (Volvo C3's Location is the parked location: Volvo doesn't stream the position) | ✅ | ➖ |
+| Location (parked, or live for a car that reports it), with address | ✅ | ✅ |
+| Parked location, as a tracker of its own (Volvo C3 has no live Location tracker) | ✅ | ➖ |
 | Altitude, heading, speed⁵ | ◐ | ➖ |
 | Doors (and any door open), windows, bonnet, boot | ✅ | ✅ |
 | Sunroof | ➖ | ◐ |
@@ -145,7 +145,7 @@ The [features](#features) tables list what is read and controlled. By platform:
 | --- | --- |
 | Sensor | Charge, range and charging; climate; odometer, trips and consumption; service, service plan and tyres; software; connection; charge locations; weather; vehicle info, VIN and car images; last command and last charging error |
 | Binary sensor | Online, In use, Climate active, Plugged in, Charging, Charging schedule overridden, At charge location, doors, windows, bonnet, boot, charge port, and one for each warning |
-| Device tracker | Location, Parked location |
+| Device tracker | Parked location; Location, once the car has reported a live position while driving |
 | Lock | Lock, Boot lock |
 | Switch | Climate, Charging, Charging schedule, Air purification, Climate timer 1 to 8¹⁵, repeat weekly and days¹⁵ ¹⁶ |
 | Number | Target SoC, Charging amp limit, Climate target temperature, Timer target temperature¹⁵ |
@@ -248,6 +248,8 @@ The option adds a switch and a calendar for each of the car's parking climate ti
 ### How updates work
 
 Battery, location, doors and locks, and the car's usage mode are streamed in real time, so polling mainly covers the rest. **In use** and **Connection** follow the usage mode stream, so they change within seconds of the car being unlocked or driven. A streamed value is only polled when its stream has stopped, or every 30 minutes as a safety net.
+
+Most cars report only where they parked, so they have **Parked location** alone. **Location** is added for a car that gives a live position: after 2 minutes of a drive, two positions more than 200 m apart and away from the parked spot. Once added it stays.
 
 More: [How updates work](docs/how-updates-work.md), with when streams reconnect and how often slow-changing data is read.
 

@@ -6,6 +6,10 @@ Dates are 2026.
 
 ## Unreleased
 
+### Changed
+
+- **Location** is now only added for a car that reports a live position while it is driven. Other cars have **Parked location** alone, and their **Location** entity is removed on update. **Update dashboards, automations and scripts that use it** to use **Parked location**. A car that does report a live position gets **Location** back, under the same entity ID, during its next drive of a few minutes.
+
 ## 0.7.4b2 (28 December)
 
 Updating needs nothing: no entity IDs change.

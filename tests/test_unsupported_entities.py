@@ -1104,6 +1104,7 @@ def test_old_saved_unsupported_reads_are_probed_again(monkeypatch):
     coordinator = _coordinator(module, SimpleNamespace(vin="VIN"))
     coordinator._unsupported_streams = set()
     coordinator._record_unsupported_fetches = frozenset()
+    coordinator._unsupported_streams = set()
     coordinator.restore_unsupported({"fetches": ["dashboard"], "streams": [], "saved_at": time.time() - 2 * 86400})
     assert coordinator._claim_unsupported_probe() is True
 
@@ -1219,3 +1220,36 @@ def test_charge_location_refusals_are_raised_and_recorded(monkeypatch):
     last = coordinator.data.last_command
     assert (last.command, last.result) == ("Update charge location", "failed")
     assert refreshes == [("charge_locations", "current_charge_location")]  # the name did change
+
+
+def test_a_live_location_is_remembered(monkeypatch):
+    coordinator_module, _ = _load(monkeypatch, FakeRegistry())
+    coordinator = _coordinator(coordinator_module, FakeVehicle({}))
+    coordinator._record_unsupported_fetches = frozenset()
+    coordinator._unsupported_streams = set()
+    coordinator.live_location = True
+    saved = coordinator.learned_unsupported()
+    assert saved["live_location"] is True
+
+    restarted = _coordinator(coordinator_module, FakeVehicle({}))
+    restarted._unsupported_streams = set()
+    restarted.restore_unsupported(saved)
+    assert restarted.live_location
+
+
+def test_the_coordinator_notices_a_live_location_from_its_readings(monkeypatch):
+    coordinator_module, _ = _load(monkeypatch, FakeRegistry())
+    coordinator = _coordinator(coordinator_module, FakeVehicle({}))
+    clock = SimpleNamespace(t=1000.0)
+    monkeypatch.setattr(coordinator_module, "time", SimpleNamespace(monotonic=lambda: clock.t, time=lambda: clock.t))
+    monkeypatch.setattr(coordinator_module, "in_use", lambda availability: True)
+
+    def at(latitude):
+        return SimpleNamespace(coordinate=SimpleNamespace(latitude=latitude, longitude=151.21))
+
+    data = SimpleNamespace(availability=object(), parked_location=at(-33.87))
+    for elapsed, reading in ((0, None), (130, at(-33.85)), (190, at(-33.83))):
+        assert not coordinator.live_location
+        clock.t = 1000.0 + elapsed
+        coordinator._watch_live_location(data, reading)
+    assert coordinator.live_location
