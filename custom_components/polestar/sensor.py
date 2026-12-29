@@ -55,8 +55,10 @@ from .const import CONF_REGISTRATION_PLATE, DOMAIN
 from .coordinator import LAST_COMMAND_RESULTS, PolestarVehicleData
 from .entity import PolestarEntity, async_filter_supported_entities, async_remove_registered_entities
 from . import geocode
+from .live_location import MOVED_METRES
 from .zone_only import AWAY, without_position
 from .utils import (
+    driving,
     CHARGING_BLIP_HOLD_SECONDS,
     hold_charging,
     CHARGING_STATUS_OPTIONS,
@@ -1161,7 +1163,24 @@ class PolestarLocationAddress(PolestarEntity, SensorEntity):
 
     @property
     def extra_state_attributes(self) -> dict[str, Any]:
-        return self._cached_attrs
+        since = self._parked_since()
+        return {**self._cached_attrs, "parked_since": since} if since else self._cached_attrs
+
+    def _parked_since(self) -> str | None:
+        """When the car parked where the address is. None while it is driven, or the address is of somewhere else."""
+        data = self.coordinator.data
+        parked = getattr(data, "parked_location", None)
+        coord = getattr(parked, "coordinate", None)
+        seconds = getattr(getattr(parked, "timestamp", None), "seconds", None)
+        position = self._position()
+        if not seconds or coord is None or position is None:
+            return None
+        if driving(getattr(data.availability, "usage_mode", None)):
+            return None
+        # Just after a trip the parked spot can still be the one from before it.
+        if geocode.distance_m(*position, coord.latitude, coord.longitude) > MOVED_METRES:
+            return None
+        return datetime.fromtimestamp(seconds, tz=UTC).isoformat()
 
     async def async_added_to_hass(self) -> None:
         await super().async_added_to_hass()

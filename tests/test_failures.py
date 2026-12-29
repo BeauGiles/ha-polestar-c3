@@ -7,6 +7,7 @@ import asyncio
 from dataclasses import replace
 from datetime import time as dt_time
 from pathlib import Path
+from datetime import UTC, datetime
 from types import SimpleNamespace
 
 import pytest
@@ -335,3 +336,33 @@ def test_with_address_lookup_off_nothing_is_sent(zone, shown):
 
     asyncio.run(address._maybe_geocode())
     assert address._cached == shown
+
+
+@pytest.mark.parametrize(("usage", "parked_at", "shown"), [
+    (False, -34.0, "2026-11-28T02:47:43+00:00"),
+    (True, -34.0, None),  # driving: the parked spot is the one it left
+    (False, -33.9, None),  # just after a trip: the address is of somewhere else
+])
+def test_parked_since_is_only_given_for_the_spot_the_address_is_of(usage, parked_at, shown):
+    tree = ast.parse((COMPONENT / "sensor.py").read_text())
+    node = next(n for n in tree.body if isinstance(n, ast.ClassDef) and n.name == "PolestarLocationAddress")
+    node.bases = []
+    node.body = [n for n in node.body if getattr(n, "name", "") != "__init__"]
+    scope = {
+        "Any": object, "callback": lambda f: f, "datetime": datetime, "UTC": UTC, "MOVED_METRES": 200.0,
+        "driving": lambda mode: mode,
+        "geocode": SimpleNamespace(distance_m=lambda a, b, c, d: abs(a - c) * 111_000),
+    }
+    exec(compile(ast.Module([node], []), "sensor.py", "exec"), scope)
+    address = scope["PolestarLocationAddress"]()
+    parked = SimpleNamespace(
+        coordinate=SimpleNamespace(latitude=parked_at, longitude=151.0),
+        timestamp=SimpleNamespace(seconds=1795834063),
+    )
+    address.coordinator = SimpleNamespace(
+        data=SimpleNamespace(parked_location=parked, availability=SimpleNamespace(usage_mode=usage))
+    )
+    address._cached_attrs, address._position = {"zone": "Work"}, lambda: (-34.0, 151.0)
+
+    assert address.extra_state_attributes.get("parked_since") == shown
+    assert address.extra_state_attributes["zone"] == "Work"
