@@ -226,10 +226,17 @@ Open **Settings → Devices & Services → Polestar C3 → Configure**.
 | Settings check interval | 30 minutes (5 to 60) | How often charge and timer settings are read while parked and unplugged (every 5 minutes while in use or plugged in). A change made in Home Assistant shows at once; one made in the Polestar app shows within this time. |
 | Live updates | On | Keep streams open so changes arrive as they happen. Off polls only. |
 | Climate timers | Off | The car's parking climate timers. See [Climate timers](#climate-timers). |
+| Look up address | Off | Shows the street address outside your zones, by sending the car's position to OpenStreetMap. See [Address lookup](#address-lookup). |
 | Zone only location | Off | Reports only which Home Assistant zone the car is in. See [Zone only location](#zone-only-location). |
 | Registration plate | Empty | Shown on the device. |
 
 The car counts as active while charging (unless the battery stream already pushes the charge level), with the climate on, while in use (driving, or the car reports it is in use), and for 5 minutes after a trip.
+
+### Address lookup
+
+**Location address** shows the name of the Home Assistant zone the car is in. With **Look up address** on, it shows the street address when the car is outside every zone: the car's position is sent to [OpenStreetMap's Nominatim service](https://operations.osmfoundation.org/policies/nominatim/). With it off, the sensor shows **Away** there and nothing is sent. The location trackers, the map and zones work either way. Setups made before this option existed have it on until you turn it off.
+
+The integration reads the car's position whatever you choose, and Polestar receives it from the car. To keep coordinates out of Home Assistant too, use [Zone only location](#zone-only-location): it overrides **Look up address**, and nothing is sent to OpenStreetMap.
 
 ### Zone only location
 

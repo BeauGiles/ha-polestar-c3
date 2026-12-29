@@ -97,7 +97,7 @@ from .utils import (
     unreachable,
     vin_tail,
 )
-from .zone_only import CONF_ZONE_ONLY
+from .zone_only import CONF_ADDRESS_LOOKUP, CONF_ZONE_ONLY
 
 if TYPE_CHECKING:
     from collections.abc import Awaitable, Callable
@@ -474,6 +474,7 @@ class PolestarCoordinator(DataUpdateCoordinator[PolestarVehicleData]):
     has_climate_timers: bool = True
     # The car has given a live position while driving, so it gets the Location tracker. Kept across restarts.
     live_location: bool = False
+    address_lookup: bool = True
     _disabled_fetches: frozenset[str] = frozenset()
 
     def __init__(
@@ -505,6 +506,7 @@ class PolestarCoordinator(DataUpdateCoordinator[PolestarVehicleData]):
         # Climate timers option (off by default): with it off the timers aren't read and their entities are hidden.
         self.climate_timers = bool(entry.options.get(CONF_CLIMATE_TIMERS, False))
         self.zone_only = bool(entry.options.get(CONF_ZONE_ONLY, False))
+        self.address_lookup = bool(entry.options.get(CONF_ADDRESS_LOOKUP, True))
         self._disabled_fetches: frozenset[str] = frozenset() if self.climate_timers else _CLIMATE_TIMER_FETCHES
         self.one_off_timers = OneOffTimers()
         self._post_trip_until = 0.0

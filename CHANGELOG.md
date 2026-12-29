@@ -6,9 +6,17 @@ Dates are 2026.
 
 ## Unreleased
 
+## 0.7.4b3 (29 December)
+
+**Location** is removed for cars that report only where they parked, so check anything that uses it. The address lookup stays on for existing setups.
+
 ### Changed
 
 - **Location** is now only added for a car that reports a live position while it is driven. Other cars have **Parked location** alone, and their **Location** entity is removed on update. **Update dashboards, automations and scripts that use it** to use **Parked location**. A car that does report a live position gets **Location** back, under the same entity ID, during its next drive of a few minutes.
+
+### Added
+
+- **Look up address** option, off for new setups: whether the car's position is sent to OpenStreetMap to show its street address. With it off, **Location address** shows the zone's name or Away. Existing setups keep the lookup on.
 
 ## 0.7.4b2 (28 December)
 

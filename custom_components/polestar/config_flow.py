@@ -32,7 +32,7 @@ from .const import (
     DEFAULT_UPDATE_INTERVAL,
     DOMAIN,
 )
-from .zone_only import CONF_ZONE_ONLY
+from .zone_only import CONF_ADDRESS_LOOKUP, CONF_ZONE_ONLY
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -131,6 +131,9 @@ class PolestarOptionsFlow(OptionsFlow):
                     ): bool,
                     vol.Optional(
                         CONF_CLIMATE_TIMERS, default=self.config_entry.options.get(CONF_CLIMATE_TIMERS, False)
+                    ): bool,
+                    vol.Optional(
+                        CONF_ADDRESS_LOOKUP, default=self.config_entry.options.get(CONF_ADDRESS_LOOKUP, True)
                     ): bool,
                     vol.Optional(
                         CONF_ZONE_ONLY, default=self.config_entry.options.get(CONF_ZONE_ONLY, False)
@@ -234,7 +237,7 @@ class PolestarConfigFlow(ConfigFlow, domain=DOMAIN):
                     CONF_PASSWORD: self._password,
                     CONF_VIN: vin,
                 },
-                options={CONF_UPDATE_INTERVAL: interval, **({CONF_REGISTRATION_PLATE: plate} if plate else {})},
+                options={CONF_UPDATE_INTERVAL: interval, CONF_ADDRESS_LOOKUP: False, **({CONF_REGISTRATION_PLATE: plate} if plate else {})},
             )
 
         return self.async_show_form(
@@ -289,7 +292,7 @@ class PolestarConfigFlow(ConfigFlow, domain=DOMAIN):
                             CONF_PASSWORD: self._password,
                             CONF_VIN: vin,
                         },
-                        options={CONF_UPDATE_INTERVAL: interval, **({CONF_REGISTRATION_PLATE: plate} if plate else {})},
+                        options={CONF_UPDATE_INTERVAL: interval, CONF_ADDRESS_LOOKUP: False, **({CONF_REGISTRATION_PLATE: plate} if plate else {})},
                     )
                 errors["base"] = error
 
@@ -316,6 +319,7 @@ class PolestarConfigFlow(ConfigFlow, domain=DOMAIN):
                     CONF_VIN: vin,
                     CONF_DEMO: True,
                 },
+                options={CONF_ADDRESS_LOOKUP: False},
             )
 
         return self.async_show_form(

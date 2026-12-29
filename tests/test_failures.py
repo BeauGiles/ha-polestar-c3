@@ -311,3 +311,27 @@ def test_reconfigure_with_another_account_drops_the_old_ones_tokens(email, clear
     )
     asyncio.run(scope["async_step_reconfigure"](flow, {"email": email, "password": "x"}))
     assert calls == [*cleared, "reload"]
+
+
+@pytest.mark.parametrize(("zone", "shown"), [(None, "Away"), ("Work", "Work")])
+def test_with_address_lookup_off_nothing_is_sent(zone, shown):
+    tree = ast.parse((COMPONENT / "sensor.py").read_text())
+    node = next(n for n in tree.body if isinstance(n, ast.ClassDef) and n.name == "PolestarLocationAddress")
+    node.bases = []
+    node.body = [n for n in node.body if getattr(n, "name", "") != "__init__"]
+
+    def session(hass):
+        raise AssertionError("looked an address up")
+
+    scope = {
+        "Any": object, "callback": lambda f: f, "AWAY": "Away", "async_get_clientsession": session,
+        "geocode": SimpleNamespace(zone_name=lambda *args: zone),
+    }
+    exec(compile(ast.Module([node], []), "sensor.py", "exec"), scope)
+    address = scope["PolestarLocationAddress"]()
+    address.coordinator = SimpleNamespace(zone_only=False, address_lookup=False)
+    address.async_write_ha_state = lambda: None
+    address._position, address._zones = lambda: (-34.0, 151.0), lambda: []
+
+    asyncio.run(address._maybe_geocode())
+    assert address._cached == shown
