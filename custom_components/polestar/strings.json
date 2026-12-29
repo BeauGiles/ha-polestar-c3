@@ -9,6 +9,7 @@
           "live_updates": "Live updates",
           "climate_timers": "Climate timers",
           "registration_plate": "Registration plate (optional)",
+          "address_lookup": "Look up address",
           "zone_only": "Zone only location"
         },
         "description": "How often to ask Polestar for updates. Live updates bring most changes as they happen; polling fills in the rest. Idle is used while the car is parked, including while plugged in but not charging. Active is used while it is charging, in use or running its climate, and for 5 minutes after a trip. A command always triggers quick checks for a minute or so.",
@@ -19,6 +20,7 @@
           "live_updates": "On by default. Keeps a connection open to Polestar so changes arrive as they happen. A service Polestar doesn't push updates for falls back to polling by itself. Turn off to poll only.",
           "climate_timers": "Read and set the car's parking climate timers: adds a switch per timer slot to turn each timer on or off, a calendar per slot, a Next climate timer sensor and the set_climate_timer, change_climate_timer and delete_climate_timer actions. Off by default. Temperature and seat heating for timers are only shown on cars that let you change them.",
           "registration_plate": "Shown in the device name. Only needed when Polestar does not supply the plate for your account, for example a secondary or guest login. Leave blank to use the plate Polestar reports.",
+          "address_lookup": "Show the street address when the car is outside your zones, by sending its position to OpenStreetMap. Off, the Location address sensor shows the zone's name or Away and nothing is sent. Off by default for new setups.",
           "zone_only": "Report only which Home Assistant zone the car is in, never where it is: location trackers and attributes have no latitude or longitude, the Location address sensor shows the zone's name or Away, and no address is looked up. The car is then not on the map. Needs Home Assistant 2026.6 or newer. Polestar still receives the car's position, and history recorded before turning this on stays until Home Assistant purges it. Off by default."
         },
         "title": "Polestar C3 options"

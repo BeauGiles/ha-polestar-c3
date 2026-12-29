@@ -1198,7 +1198,9 @@ class PolestarLocationAddress(PolestarEntity, SensorEntity):
         if position is None:
             return
         lat, lon = position
-        if getattr(getattr(self, "coordinator", None), "zone_only", False):
+        coordinator = getattr(self, "coordinator", None)
+        # Zones are matched here, so with no lookup the zone or Away is all there is to say.
+        if getattr(coordinator, "zone_only", False) or not getattr(coordinator, "address_lookup", True):
             zone = geocode.zone_name(lat, lon, self._zones())
             self._cached, self._cached_attrs = zone or AWAY, {"zone": zone} if zone else {}
             self.async_write_ha_state()
