@@ -435,6 +435,22 @@ def air_purification_attributes(precleaning: Any) -> dict[str, Any]:
     return attrs
 
 
+def battery_preconditioning_attributes(battery: Any) -> dict[str, Any]:
+    """When manual battery preconditioning started and ends, and why it can't be started."""
+    info = getattr(battery, "manual_preconditioning", None)
+    if info is None:
+        return {}
+    attrs: dict[str, Any] = {}
+    for name in ("started_at", "ending_at"):
+        stamp = _stamp(getattr(info, name, None))
+        if stamp:
+            attrs[name] = stamp
+    reason = enum_name(getattr(info, "unavailable_reason", None))
+    if reason:
+        attrs["unavailable_reason"] = reason
+    return attrs
+
+
 def updated_at_attributes(millis: Any, source: Any = "") -> dict[str, Any]:
     """{"updated_at": ISO time, "changed_by": "mapp"} for a chronos setting, leaving out what isn't sent.
 

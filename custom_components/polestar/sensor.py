@@ -42,6 +42,7 @@ from homeassistant.util import dt as dt_util
 
 from polestar_api.models.availability import UnavailableReason, UsageMode
 from polestar_api.models.battery import (
+    ManualPreconditioningStatus,
     ChargerConnectionStatus,
     ColdBatteryStatus,
     ChargerPowerStatus,
@@ -63,6 +64,7 @@ from .utils import (
     hold_charging,
     CHARGING_STATUS_OPTIONS,
     air_purification_attributes,
+    battery_preconditioning_attributes,
     charging_phases,
     charging_status,
     connection_attributes,
@@ -331,6 +333,20 @@ SENSORS: tuple[PolestarSensorDescription, ...] = (
         device_class=SensorDeviceClass.ENUM,
         options=enum_options(ColdBatteryStatus),
         value_fn=lambda d: enum_name(d.battery.cold_battery_status) if d.battery else None,
+    ),
+    PolestarSensorDescription(
+        key="battery_preconditioning_status",
+        fetch_attr="battery_preconditioning",
+        icon="mdi:battery-heart-variant",
+        translation_key="battery_preconditioning_status",
+        device_class=SensorDeviceClass.ENUM,
+        options=enum_options(ManualPreconditioningStatus),
+        value_fn=lambda d: (
+            enum_name(d.battery.manual_preconditioning.status)
+            if d.battery and d.battery.manual_preconditioning
+            else None
+        ),
+        attrs_fn=lambda d: battery_preconditioning_attributes(d.battery),
     ),
     # Battery field 27: what a cold battery can give now. Only on cars that send it (see reports_discharge_info).
     PolestarSensorDescription(

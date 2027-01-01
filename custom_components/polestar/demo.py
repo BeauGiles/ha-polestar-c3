@@ -20,6 +20,8 @@ from polestar_api.models.battery import (
     ChargerConnectionStatus,
     ChargerPowerStatus,
     ChargingStatus,
+    ManualPreconditioning,
+    ManualPreconditioningStatus,
     ChargingType,
 )
 from polestar_api.models.charge_location import ChargeLocation, ChargeLocationType, OptimisedChargingType
@@ -102,6 +104,7 @@ class DemoVehicle:
         self._charging = True
         self._charge_level = 72.0
         self._precleaning_on = False
+        self._preconditioning_on = False
         self._windows_open = False
         self._tailgate_open = False
         self._target_soc = 80
@@ -182,6 +185,9 @@ class DemoVehicle:
     async def get_battery(self) -> Battery:
         range_km = self._charge_level * 4.8  # ~480km at 100%
         return Battery(
+            manual_preconditioning=ManualPreconditioning(
+                status=ManualPreconditioningStatus.ON if self._preconditioning_on else ManualPreconditioningStatus.OFF,
+            ),
             timestamp=_NOW,
             charge_level=round(self._charge_level, 1),
             avg_consumption=18.4,
@@ -488,6 +494,14 @@ class DemoVehicle:
         _LOGGER.info("Demo: stop charging")
         self._charging = False
         return 1  # success
+
+    async def start_battery_preconditioning(self) -> None:
+        _LOGGER.info("Demo: start battery preconditioning")
+        self._preconditioning_on = True
+
+    async def stop_battery_preconditioning(self) -> None:
+        _LOGGER.info("Demo: stop battery preconditioning")
+        self._preconditioning_on = False
 
     async def start_precleaning(self) -> None:
         _LOGGER.info("Demo: start precleaning")

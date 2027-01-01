@@ -4,6 +4,14 @@ All notable changes to Polestar C3 (domain `polestar`), the Home Assistant integ
 
 Dates are 2026.
 
+## Unreleased
+
+Updating needs nothing: no entity IDs change.
+
+### Added
+
+- **Battery preconditioning** switch and **Battery preconditioning status** sensor: start and stop the app's manual preconditioning for fast charging. Only on cars whose record says they offer it. Experimental: not yet tried on a car.
+
 ## 0.7.4b6 (1 January)
 
 Updating needs nothing: no entity IDs change.

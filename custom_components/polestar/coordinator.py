@@ -170,6 +170,8 @@ _INVOCATION_REFRESH_ATTRS: dict[str, tuple[str, ...]] = {
     "ClimatizationStart": ("climate",),
     "ClimatizationStop": ("climate",),
     "PreCleaning": ("precleaning",),
+    "ManualBatteryPreconditioningStart": ("battery",),
+    "ManualBatteryPreconditioningStop": ("battery",),
 }
 # A tailgate command can come back failed ("Request denied due to unknown response from FAS", "Transaction
 # timeout") while the boot still opens or closes, up to about 20 s later (seen 1 Dec 2026 on a Polestar 2). A failed
@@ -188,6 +190,7 @@ _EARLY_STOP_WATCH = 90.0
 _CAPABILITY_FETCHES: tuple[tuple[str, tuple[str, ...]], ...] = (
     ("supports_climate_timer_settings", ("climate_timer_settings",)),
     ("supports_charge_locations", ("charge_locations", "current_charge_location")),
+    ("supports_manual_battery_preconditioning", ("battery_preconditioning",)),
     ("supports_window_control", ("window_control",)),
     ("supports_tailgate_control", ("tailgate_control",)),
     ("supports_sunroof_control", ("sunroof",)),
@@ -282,6 +285,8 @@ _INVOCATION_COMMANDS: dict[str, tuple[str, ...]] = {
     "ClimatizationStart": ("Start climate",),
     "ClimatizationStop": ("Stop climate",),
     "PreCleaning": ("Start air purification", "Stop air purification"),
+    "ManualBatteryPreconditioningStart": ("Start battery preconditioning",),
+    "ManualBatteryPreconditioningStop": ("Stop battery preconditioning",),
 }
 _CHARGE_TIMER_NOT_READ = (
     "The charging schedule hasn't been read from the car yet. Nothing was sent. Try again shortly, or give both "
@@ -2285,6 +2290,25 @@ class PolestarCoordinator(DataUpdateCoordinator[PolestarVehicleData]):
         )
         if response is not COMMAND_SKIPPED:
             self._schedule_background_refresh("precleaning")
+
+    async def async_start_battery_preconditioning(self) -> None:
+        """Start manual battery preconditioning for fast charging."""
+        response = await self.async_run_command(
+            self.vehicle.start_battery_preconditioning,
+            error_message="Start battery preconditioning command failed",
+            capability="battery_preconditioning",
+        )
+        if response is not COMMAND_SKIPPED:
+            self._schedule_background_refresh("battery")
+
+    async def async_stop_battery_preconditioning(self) -> None:
+        response = await self.async_run_command(
+            self.vehicle.stop_battery_preconditioning,
+            error_message="Stop battery preconditioning command failed",
+            capability="battery_preconditioning",
+        )
+        if response is not COMMAND_SKIPPED:
+            self._schedule_background_refresh("battery")
 
     async def async_start_charging(self) -> int:
         """Start immediate charging."""

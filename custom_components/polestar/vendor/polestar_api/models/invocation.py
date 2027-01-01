@@ -52,3 +52,14 @@ class InvocationEnvelope(ProtoMessage, schema={1: "response"}):
     """Common wrapper: every invocation reply carries an InvocationResponse at field 1."""
 
     response: InvocationResponse | None = None
+
+
+@dataclass(frozen=True)
+class ManualBatteryPreconditioningStartRequest(ProtoMessage, schema={1: "request", 2: "start"}):
+    request: InvocationRequest | None = None
+    start: bool = False
+
+
+@dataclass(frozen=True)
+class ManualBatteryPreconditioningStopRequest(ProtoMessage, schema={1: "request"}):
+    request: InvocationRequest | None = None

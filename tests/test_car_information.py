@@ -648,3 +648,13 @@ async def test_end_ownership_actions_are_named(monkeypatch):
     assert vehicle.car_capabilities["end_ownership_actions"] == [
         "remove_app_access", "revoke_internet_agreement", "remote_factory_reset", "revokes_digital_keys", "42",
     ]
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(("charging", "expected"), [(encode({"remote": (37, "bool")}, {"remote": True}), True), (b"", False)])
+async def test_manual_battery_preconditioning_follows_the_car_record(monkeypatch, charging, expected):
+    vehicle = _vehicle(monkeypatch, _response(_my_car("VIN0000000000001", "Polestar 3", charging=charging)))
+
+    await vehicle.async_load_car_information()
+
+    assert vehicle.supports_manual_battery_preconditioning is expected

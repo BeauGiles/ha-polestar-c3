@@ -787,6 +787,16 @@
       },
       "software_installed": {
         "name": "Software installed"
+      },
+      "battery_preconditioning_status": {
+        "name": "Battery preconditioning status",
+        "state": {
+          "off": "Off",
+          "preconditioning_finished": "Finished",
+          "on": "On",
+          "battery_temperature_optimal": "Battery temperature optimal",
+          "unavailable": "Not available"
+        }
       }
     },
     "switch": {
@@ -831,6 +841,9 @@
       },
       "climate_timer_sunday": {
         "name": "Climate timer Sunday"
+      },
+      "battery_preconditioning": {
+        "name": "Battery preconditioning"
       }
     },
     "time": {

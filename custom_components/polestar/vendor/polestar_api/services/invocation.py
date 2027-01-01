@@ -10,7 +10,13 @@ from typing import TYPE_CHECKING
 
 from .. import grpc as grpc_call
 from ..models.honkflash import HonkAndFlashRequest, HonkAndFlashResponse, HonkFlashAction
-from ..models.invocation import InvocationEnvelope, InvocationRequest, InvocationResponse
+from ..models.invocation import (
+    InvocationEnvelope,
+    InvocationRequest,
+    InvocationResponse,
+    ManualBatteryPreconditioningStartRequest,
+    ManualBatteryPreconditioningStopRequest,
+)
 from ..models.locks import (
     CarLockRequest,
     CarLockResponse,
@@ -207,6 +213,15 @@ class InvocationServiceClient:
         """Stop pre-cleaning and return the raw invocation response bytes."""
         req = PreCleaningRequest(request=self._request(), start=False)
         return await self._call("PreCleaning", req.to_bytes())
+
+    async def battery_preconditioning_start(self) -> bytes:
+        """Start manual battery preconditioning (the car runs it for its own fixed time)."""
+        req = ManualBatteryPreconditioningStartRequest(request=self._request(), start=True)
+        return await self._call("ManualBatteryPreconditioningStart", req.to_bytes())
+
+    async def battery_preconditioning_stop(self) -> bytes:
+        req = ManualBatteryPreconditioningStopRequest(request=self._request())
+        return await self._call("ManualBatteryPreconditioningStop", req.to_bytes())
 
     async def window_control(self, action: WindowControlType) -> ClimatizationResponse:
         req = WindowControlRequest(request=self._request(), windows_control=action)

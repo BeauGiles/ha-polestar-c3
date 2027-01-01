@@ -155,6 +155,8 @@ class Vehicle:
         self.car_capabilities: dict = {}
         self.climate_max_runtime_minutes: int | None = None  # 30 on a Polestar 2 and an XC40
         self.supports_charge_locations: bool | None = None
+        # The app shows its manual preconditioning button only when the car record says so.
+        self.supports_manual_battery_preconditioning: bool | None = None
         self.supports_window_control: bool | None = None
         # Power tailgate open and close (car record, locks field 7); None until the record has been read.
         self.supports_tailgate_control: bool | None = None
@@ -235,6 +237,9 @@ class Vehicle:
         car = my_car.car
         if car is not None and car.charging is not None:
             self.supports_charge_locations = car.charging.max_number_of_locations > 0
+            self.supports_manual_battery_preconditioning = bool(
+                car.charging.supports_remote_manual_fast_charging_battery_preconditioning
+            )
             self.supports_plug_and_charge = bool(
                 car.charging.plug_and_charge_pcid or car.charging.supports_plug_and_charge
             )
@@ -679,6 +684,12 @@ class Vehicle:
     async def stop_precleaning(self) -> None:
         """Stop cabin air quality pre-cleaning."""
         await self._invocation.precleaning_stop()
+
+    async def start_battery_preconditioning(self) -> None:
+        await self._invocation.battery_preconditioning_start()
+
+    async def stop_battery_preconditioning(self) -> None:
+        await self._invocation.battery_preconditioning_stop()
 
     # -- Air Purification --
     #
