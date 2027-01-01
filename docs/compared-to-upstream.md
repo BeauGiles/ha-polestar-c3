@@ -1,6 +1,6 @@
 # Polestar C3 compared to upstream
 
-How Polestar C3 **0.7.3** (December 2026) differs from the project it was forked from, [kildahldev/unofficial-polestar-api](https://github.com/kildahldev/unofficial-polestar-api) **0.4.0** (13 December 2026).
+How Polestar C3 **0.7.4b5** (January 2027) differs from the project it was forked from, [kildahldev/unofficial-polestar-api](https://github.com/kildahldev/unofficial-polestar-api) **0.4.0** (13 December 2026).
 
 Both use the domain `polestar` and the C3 services the Polestar app uses. This was compared with upstream's code at 0.4.0-beta.3, and with its release notes for 0.4.0. The [README](../README.md#features) has the full feature list.
 
@@ -19,6 +19,7 @@ Both use the domain `polestar` and the C3 services the Polestar app uses. This w
 - **Software update:** full release notes, install time and scheduling window.
 - **Entities hidden** for features the car doesn't have or never sends data for. They come back if it starts sending it.
 - **Fewer requests:** streams wait between reconnections while the car is parked, slow-changing data is read less often, and polling pauses when Polestar answers "too many requests".
+- **12V battery level**, on cars that send it (experimental), and **Last successful update** (off by default).
 - **Options** for the active interval, settings check interval, live updates, climate timers and registration plate.
 - **Diagnostics download** with a 24-hour event history.
 - **Guides** for [Live Activities](live-activities.md) and [AI assistants](ai-assistant.md).
