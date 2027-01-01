@@ -22,6 +22,11 @@ The server is looked up at `cnepmob.volvocars.com`.
 
 Zeros are left out of a reply, so a missing number can mean 0.
 
+## Fields worth knowing
+
+- **12V battery level:** health field 49, a percentage. No car has been confirmed to send it.
+- **Charging phases:** battery field 32, the number of AC phases the car is charging on (1 or 3). It is shown as the `phases` attribute on **Charging current**.
+
 ## C3 and PCCS
 
 | | C3 | PCCS |

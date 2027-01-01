@@ -34,6 +34,7 @@ Data that changes slowly is read less often than the poll:
 - **Refresh** reads all of it at once, re-checks features the car didn't support, and re-reads the car record.
 - After a command, only what that command changes is read again: after 3 seconds, then up to five more times over about 2 minutes, stopping as soon as the car reports a change. What a live stream already covers is read at most twice.
 - What the car answers "not supported" to is remembered for that car across restarts, so startup doesn't ask again. It is re-checked daily.
+- The **Last successful update** sensor (off by default) shows when a poll last got an answer, even with nothing new. Live updates don't move it, only polls.
 - A car that reports it is unreachable (power saving or no internet) for an hour is polled at three times the idle interval (at most every 30 minutes).
 - If Polestar answers "too many requests", polling pauses for 5 minutes, doubling each time it happens again, up to an hour.
 
