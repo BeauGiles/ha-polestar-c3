@@ -901,6 +901,19 @@ def unavailable_reason_state(availability: Any) -> str | None:
     return enum_name(availability.unavailable_reason)
 
 
+def low_voltage_battery_level(health: Any) -> float | None:
+    """The 12V battery charge in percent (health field 49), or None when the car doesn't send a usable one."""
+    level = getattr(health, "low_voltage_battery_level", None)
+    if not isinstance(level, float) or not 0 <= level <= 100:
+        return None
+    return round(level, 1)
+
+
+def reports_low_voltage_battery_level(health: Any) -> bool:
+    """Whether the car sends a 12V battery charge. Unknown until a health reading."""
+    return health is None or low_voltage_battery_level(health) is not None
+
+
 def reports_cold_battery(battery: Any) -> bool:
     """Whether the car fills in battery field 30 (Cold battery).
 

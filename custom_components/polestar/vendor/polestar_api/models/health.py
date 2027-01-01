@@ -292,6 +292,8 @@ class Health(ProtoMessage, schema={
     47: "tyre_status",
     # High-voltage battery safety (ericyew, from Polestar app 5.15.1)
     48: "battery_thermal_event_triggered",
+    # 12V battery charge in percent. Community testing only (credit: github.com/hugo-nz), and only some cars send it.
+    49: "low_voltage_battery_level",
 }):
     timestamp: Timestamp | None = None
     # Service
@@ -352,6 +354,7 @@ class Health(ProtoMessage, schema={
     tyre_status: TyreStatus | None = None
     # The car omits field 48 when no event is triggered, so it reads False.
     battery_thermal_event_triggered: bool = False
+    low_voltage_battery_level: float | None = None
 
     @property
     def any_light_failure(self) -> bool:
