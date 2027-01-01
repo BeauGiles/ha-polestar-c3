@@ -515,3 +515,22 @@ def test_a_fresh_boot_is_not_taken_for_a_command_just_sent(monkeypatch):
     coordinator._note_command()
     assert coordinator._streams_lively("odometer")
     assert coordinator._errors_matter()
+
+
+@pytest.mark.asyncio
+async def test_last_successful_update_moves_on_every_successful_poll_only(monkeypatch):
+    module, _ = _load(monkeypatch, FakeRegistry())
+    coordinator = _polling_coordinator(module)
+    seen = []
+    coordinator.async_add_poll_listener(lambda: seen.append(coordinator.last_successful_update))
+
+    await coordinator._async_update_data()
+    await coordinator._async_update_data()  # nothing new: the listener is still told
+    assert len(seen) == 2 and seen[1] >= seen[0]
+
+    async def nothing(attrs, previous, **kwargs):
+        return {}, 0
+
+    coordinator._async_fetch_values = nothing
+    await coordinator._async_update_data()
+    assert len(seen) == 2 and coordinator.last_successful_update == seen[1]

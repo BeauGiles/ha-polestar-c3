@@ -7,7 +7,7 @@ import logging
 import time
 from collections.abc import Awaitable, Callable, Iterable
 from dataclasses import MISSING, dataclass, field, fields, is_dataclass, replace
-from datetime import datetime, time as dt_time, timedelta, timezone
+from datetime import UTC, datetime, time as dt_time, timedelta, timezone
 from typing import TYPE_CHECKING, Any
 
 from grpclib.const import Status as GrpcStatus
@@ -1132,6 +1132,21 @@ class PolestarCoordinator(DataUpdateCoordinator[PolestarVehicleData]):
             due.append(attr)
         return tuple(due)
 
+    # When a poll last got an answer from Polestar. Kept apart from the data: with always_update=False a poll that finds
+    # nothing new writes no entity, so the "Last successful update" sensor listens here instead.
+    last_successful_update: datetime | None = None
+
+    def async_add_poll_listener(self, listener: Callable[[], None]) -> Callable[[], None]:
+        """Call ``listener`` after every successful poll; returns the function that removes it."""
+        listeners = self.__dict__.setdefault("_poll_listeners", set())
+        listeners.add(listener)
+        return lambda: listeners.discard(listener)
+
+    def _note_successful_poll(self) -> None:
+        self.last_successful_update = datetime.now(UTC)
+        for listener in list(self.__dict__.get("_poll_listeners", ())):
+            listener()
+
     async def async_full_refresh(self) -> None:
         """The Refresh button: read every attr now, re-probe unsupported endpoints and re-read the car record."""
         self._force_full_poll = True
@@ -1164,6 +1179,7 @@ class PolestarCoordinator(DataUpdateCoordinator[PolestarVehicleData]):
             raise UpdateFailed("All API calls failed")
         limit.success()
         self._force_full_poll = False
+        self._note_successful_poll()
 
         if self.data is None:
             self._record_no_data_fetches()
