@@ -61,6 +61,7 @@ Reports of what works and what doesn't on your model are welcome. Please [open a
 | Tyre warning, per-wheel grades | ◐ | ◐ |
 | Per-wheel tyre pressures | ◐ | ◐ |
 | 12V battery, brake fluid, washer fluid | ✅ | ✅ |
+| 12V battery level (%), on cars that send it | 🧪 | 🧪 |
 | Light status: on when any light has failed, with one attribute per light the car reports (`ok`, `failure` or `unknown`): turn indicators, beams, fog, brake, position, daytime running, registration plate and, where the car has them, reverse, cornering, concealable headlamp and side marker lights | ✅ | ✅ |
 | Battery thermal event⁸ | 🧪 | 🧪 |
 | Cold battery status⁹ | ◐ | ◐ |
@@ -339,7 +340,7 @@ Planned work is in the [open issues](https://github.com/BeauGiles/ha-polestar-c3
 
 ## Credits
 
-This started as a fork of [kildahldev/unofficial-polestar-api](https://github.com/kildahldev/unofficial-polestar-api) (MIT) and has since been reworked. [Compared to upstream](docs/compared-to-upstream.md) lists what's different. Thanks to its author and the contributors whose fixes were taken from the upstream project: mvillarejo, ericyew, Martin Leisssoo (`MartinLeisssoo`), vladyspavlov, Rick van der Staaij (`rick-nu`) and TheOriginal92. See the [changelog](CHANGELOG.md) for what came from where.
+This started as a fork of [kildahldev/unofficial-polestar-api](https://github.com/kildahldev/unofficial-polestar-api) (MIT) and has since been reworked. [Compared to upstream](docs/compared-to-upstream.md) lists what's different. Thanks to its author and the contributors whose fixes were taken from the upstream project: mvillarejo, ericyew, Martin Leisssoo (`MartinLeisssoo`), vladyspavlov, Rick van der Staaij (`rick-nu`) and TheOriginal92, and to [hugo-nz](https://github.com/hugo-nz) for the 12V battery level. See the [changelog](CHANGELOG.md) for what came from where.
 
 ## ☕ Support
 

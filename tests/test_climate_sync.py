@@ -511,3 +511,17 @@ def test_set_climate_timer_reads_day_names(utils):
     assert utils.parse_weekdays(["friday", "Mon", "TH", "monday"]) == (Weekday.MONDAY, Weekday.THURSDAY, Weekday.FRIDAY)
     with pytest.raises(ValueError):
         utils.parse_weekdays(["funday"])
+
+
+def test_low_voltage_battery_level_from_health_field_49(utils):
+    from polestar_api.codec import encode_float
+    from polestar_api.models.health import Health
+
+    health = Health.from_bytes(encode_float(49, 87.0))
+    assert utils.low_voltage_battery_level(health) == 87.0
+    assert utils.reports_low_voltage_battery_level(health) is True
+    assert utils.low_voltage_battery_level(Health.from_bytes(encode_float(49, 130.0))) is None
+    # A car that doesn't send it: no value, and the entity is hidden. Unknown until a reading.
+    assert utils.low_voltage_battery_level(Health()) is None
+    assert utils.reports_low_voltage_battery_level(Health()) is False
+    assert utils.reports_low_voltage_battery_level(None) is True
