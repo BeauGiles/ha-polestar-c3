@@ -802,7 +802,7 @@ async def async_setup_entry(
         if getattr(vehicle, "car_images", None):
             info_entities.append(PolestarCarImagesSensor(coordinator, data.get("api")))
         async_add_entities(info_entities)
-        async_add_entities([PolestarLocationAddress(coordinator)])
+        async_add_entities([PolestarLocationAddress(coordinator), PolestarLastUpdateSensor(coordinator)])
         async_add_entities(
             async_filter_supported_entities(hass, coordinator, "sensor", [PolestarNextClimateTimerSensor(coordinator)])
         )
@@ -1262,6 +1262,34 @@ class PolestarLocationAddress(PolestarEntity, SensorEntity):
         self._last_key, self._cached = key, text
         self._cached_attrs = {**details, "display_name": reply.get("display_name")}
         self.async_write_ha_state()
+
+
+class PolestarLastUpdateSensor(PolestarEntity, SensorEntity):
+    """When a poll last got an answer. Moves on every successful poll, even when nothing changed."""
+
+    _attr_translation_key = "last_successful_update"
+    # Off by default: a change on every poll fills the logbook.
+    _attr_entity_registry_enabled_default = False
+    _attr_icon = "mdi:cloud-check-outline"
+    _attr_device_class = SensorDeviceClass.TIMESTAMP
+    _attr_entity_category = EntityCategory.DIAGNOSTIC
+
+    def __init__(self, coordinator) -> None:
+        super().__init__(coordinator)
+        self._attr_unique_id = f"{self._vehicle.vin}_last_successful_update"
+
+    async def async_added_to_hass(self) -> None:
+        await super().async_added_to_hass()
+        self.async_on_remove(self.coordinator.async_add_poll_listener(self.async_write_ha_state))
+
+    @property
+    def available(self) -> bool:
+        """Stays readable while polls fail: that is when its age matters."""
+        return self.coordinator.last_successful_update is not None
+
+    @property
+    def native_value(self):
+        return self.coordinator.last_successful_update
 
 
 class PolestarNextClimateTimerSensor(PolestarEntity, SensorEntity):
