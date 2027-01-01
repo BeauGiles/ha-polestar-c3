@@ -15,6 +15,9 @@ For a dashboard, use [Volvo Car Card](https://github.com/BeauGiles/ha-volvo-card
 >
 > **Check the official option first.** If you live in Austria, Belgium, Luxembourg, Denmark, Estonia, Finland, France, Germany, Iceland, Ireland, Italy, Latvia, Lithuania, the Netherlands, Norway, Portugal, Spain or Sweden, Polestar offers an official [Data Portal](https://data-portal.polestar.com). It is read only. Use it if reading your car's data is all you need. Use this integration where it isn't available, or if you want to control the car.
 
+> [!CAUTION]
+> **Commands are at your own risk.** Lock, unlock, windows, boot, climate and charging commands act on a real car. You are responsible for the commands you send and the automations you build. Check the car or the Polestar app when it matters, and don't rely on this for anything safety critical.
+
 > [!NOTE]
 > **Why "Polestar C3"?** The name tells this integration apart from the web-based GraphQL [Polestar API](https://github.com/pypolestar/polestar_api) integration (`polestar_api`). This one uses the C3 gRPC services that the Polestar app itself uses, which is why it has live streams, command results and the car's own capability flags. You do not need `polestar_api` alongside it.
 
@@ -308,4 +311,4 @@ This project is independent. It is not affiliated with, authorised by, endorsed 
 - **Terms of service.** Using it may breach the Polestar or Volvo Cars terms of service, and could lead to your account being limited or blocked. Consider using a secondary account that has been given access to your car.
 - **It controls a real car.** You are responsible for the commands you send and the automations you build. Do not rely on this for anything safety critical.
 - **Your credentials.** Your Polestar ID email and password are stored in your Home Assistant configuration, as it signs in with them again when needed. Protect your backups and access accordingly.
-- **No warranty.** It is provided as is, as set out in the licence. The authors are not responsible for any consequences of using it, including vehicle malfunctions, warranty implications or account restrictions. **Please do not contact Polestar, Volvo Cars or a dealer for help with this integration**; open an issue here instead.
+- **No warranty.** Use it at your own risk. It is provided as is, as set out in the licence. The authors are not responsible for any consequences of using it, including vehicle malfunctions, warranty implications or account restrictions. **Please do not contact Polestar, Volvo Cars or a dealer for help with this integration**; open an issue here instead.
