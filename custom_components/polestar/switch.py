@@ -127,6 +127,7 @@ class PolestarSwitch(OptimisticStateMixin, PolestarEntity, SwitchEntity):
         self.entity_description = description
         self.required_fetch = description.fetch_attr
         self._attr_unique_id = f"{self._vehicle.vin}_{description.key}"
+        self._hold_through_old_readings = description.key == "climate"
 
     @property
     def available(self) -> bool:

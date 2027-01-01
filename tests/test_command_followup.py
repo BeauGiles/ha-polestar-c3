@@ -364,3 +364,27 @@ def test_tailgate_failure_without_a_recorded_request_is_reported_at_once(monkeyp
 
     assert coordinator.tasks == []
     assert len(notifications) == 1
+
+
+def test_an_old_reading_does_not_end_the_hold_after_a_change_of_mind(monkeypatch):
+    """Off then on before the car reports the off: its "on" is from before, so it confirms nothing yet."""
+    entity, _ = _optimistic_entity(monkeypatch, Timers())
+    entity._hold_through_old_readings = True
+    entity._set_optimistic(False)
+    entity._set_optimistic(True)
+
+    assert entity._resolve_optimistic(True) is True  # old reading
+    assert entity._resolve_optimistic(False) is True  # the off arriving
+    assert entity._resolve_optimistic(True) is True  # now confirmed
+    assert entity._resolve_optimistic(False) is False  # a later change shows
+
+
+def test_a_change_of_mind_still_gives_up_after_the_hold(monkeypatch):
+    timers = Timers()
+    entity, _ = _optimistic_entity(monkeypatch, timers)
+    entity._hold_through_old_readings = True
+    entity._set_optimistic(True)
+    entity._set_optimistic(False)
+    timers.scheduled[-1][1](None)
+
+    assert entity._resolve_optimistic(True) is True

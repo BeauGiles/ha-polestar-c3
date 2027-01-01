@@ -32,12 +32,18 @@ class OptimisticStateMixin:
     """
 
     _OPTIMISTIC_TTL = 60.0
+    # Set by entities where a changed mind can meet a reading from before the earlier command: then a match only
+    # counts once the car has reported something else first.
+    _hold_through_old_readings: bool = False
+    _distrust_match: bool = False
     _optimistic_value: Any = None
     _optimistic_deadline: float = 0.0
     _cancel_optimistic_timer: Callable[[], None] | None = None
 
     def _set_optimistic(self, value: Any) -> None:
         self._cancel_timer()
+        if self._hold_through_old_readings and self._optimistic_deadline and value != self._optimistic_value:
+            self._distrust_match = True
         self._optimistic_value = value
         self._optimistic_deadline = time.monotonic() + self._OPTIMISTIC_TTL
         self._cancel_optimistic_timer = async_call_later(self.hass, self._OPTIMISTIC_TTL, self._optimistic_expired)
@@ -52,6 +58,7 @@ class OptimisticStateMixin:
         self._cancel_timer()
         self._optimistic_deadline = 0.0
         self._optimistic_value = None
+        self._distrust_match = False
 
     def _clear_optimistic(self) -> None:
         self._drop_optimistic()
@@ -73,6 +80,10 @@ class OptimisticStateMixin:
     def _resolve_optimistic(self, real_value: Any) -> Any:
         if self._optimistic_deadline == 0.0:
             return real_value
+        if self._distrust_match and time.monotonic() < self._optimistic_deadline:
+            if real_value != self._optimistic_value:
+                self._distrust_match = False
+            return self._optimistic_value
         if real_value == self._optimistic_value or time.monotonic() >= self._optimistic_deadline:
             self._drop_optimistic()
             return real_value
