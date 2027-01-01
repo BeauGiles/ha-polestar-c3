@@ -78,7 +78,7 @@ from .const import (
     STREAM_QUIET_PARKED_RESUBSCRIBE_SECONDS,
     STREAM_RETRY_DELAY,
 )
-from .climate_start import ClimateStartWatch, never_started_reason
+from .climate_start import ClimateStartWatch, StartsInFlight, never_started_reason
 from .one_off_timers import OneOff, OneOffTimers
 from .sent_setting import sent_setting
 from .trips import TripWatch
@@ -1947,7 +1947,12 @@ class PolestarCoordinator(DataUpdateCoordinator[PolestarVehicleData]):
         }
         if self._skip_repeat(_start_climate_key(values), "Start climate command failed"):
             return COMMAND_SKIPPED
+        flight = self._starts_in_flight()
+        stops = flight.stops
         response = await self._async_send_climate_start(values)
+        if flight.stops != stops:  # a stop was asked for while this was being sent: it stands
+            self._schedule_background_refresh("climate")
+            return response
         self._climate_started_at = time.monotonic()
         self._early_stop_at = None  # a new start overrides an earlier stop
         self._last_started_values = values
@@ -1965,17 +1970,21 @@ class PolestarCoordinator(DataUpdateCoordinator[PolestarVehicleData]):
         self.command_guard.start(key)
         worked = False
         try:
-            response = await self._async_run_command(
-                lambda: self.vehicle.start_climate(**values),
-                error_message="Start climate command failed",
-                timeout=30,
-                capability=None,
-                require_online=True,
-            )
+            with self._starts_in_flight().sending():
+                response = await self._async_run_command(
+                    lambda: self.vehicle.start_climate(**values),
+                    error_message="Start climate command failed",
+                    timeout=30,
+                    capability=None,
+                    require_online=True,
+                )
             worked = True
         finally:
             self.command_guard.finish(key, worked)
         return response
+
+    def _starts_in_flight(self) -> StartsInFlight:
+        return self.__dict__.setdefault("_starts", StartsInFlight())
 
     def _start_watch(self) -> ClimateStartWatch:
         return self.__dict__.setdefault("_climate_start", ClimateStartWatch())
@@ -2078,6 +2087,11 @@ class PolestarCoordinator(DataUpdateCoordinator[PolestarVehicleData]):
         above). Returns COMMAND_SKIPPED when nothing was sent.
         """
         self._start_watch().end()
+        if not repeat_ok:
+            flight = self._starts_in_flight()
+            flight.stops += 1
+            if flight.pending:  # not answered yet: count it as sent, so this stop goes out and is watched
+                self._climate_started_at = time.monotonic()
         climate = self._climate()
         if only_if_on and _climate_known_off(climate) and not self.is_climate_running:
             return self.skip_in_state("Stop climate command failed", "off")
@@ -2086,6 +2100,8 @@ class PolestarCoordinator(DataUpdateCoordinator[PolestarVehicleData]):
             return COMMAND_SKIPPED
         starting = _climate_starting(climate)
         early = starting or self._climate_start_not_begun()
+        flight = self._starts_in_flight()
+        starts = flight.starts
         self.command_guard.start(key)
         worked = False
         try:
@@ -2099,6 +2115,9 @@ class PolestarCoordinator(DataUpdateCoordinator[PolestarVehicleData]):
             worked = True
         finally:
             self.command_guard.finish(key, worked)
+        if flight.starts != starts:  # a start was asked for while this was being sent: it stands
+            self._schedule_background_refresh("climate")
+            return response
         self._climate_started_at = None
         if not repeat_ok:  # a stop sent again leaves the watch as _check_early_stop set it
             self._early_stop_at = time.monotonic() if early else None

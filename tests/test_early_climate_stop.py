@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import time
 from types import SimpleNamespace
 
@@ -157,3 +158,60 @@ async def test_a_climate_update_from_the_car_triggers_the_resend(monkeypatch):
     coordinator._apply_values({"climate": STARTING}, coordinator.next_fetch_generation())
 
     assert sent == [True]
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("only_if_on", [True, False])
+async def test_a_stop_while_the_start_is_still_being_sent(monkeypatch, only_if_on):
+    """A stop asked for before the start was answered is sent, and the start's answer doesn't undo it."""
+    coordinator, vehicle = _climate_coordinator(monkeypatch, IDLE)
+    sent = _watching(coordinator)
+    followed = []
+    coordinator._follow_climate_start = followed.append
+    start, stop = vehicle.start_climate, vehicle.stop_climate
+    answer, stops = asyncio.Event(), []
+
+    async def slow_start(**values):
+        await answer.wait()
+        return await start(**values)
+
+    async def counted_stop():
+        stops.append(True)
+        return await stop()
+
+    vehicle.start_climate, vehicle.stop_climate = slow_start, counted_stop
+    starting = asyncio.create_task(coordinator.async_start_climate(only_if_off=True))
+    await asyncio.sleep(0)
+    await coordinator.async_stop_climate(only_if_on=only_if_on)
+    answer.set()
+    await starting
+
+    assert stops == [True]
+    assert followed == []  # nothing waits to send the start again
+    assert coordinator._check_early_stop(STARTING) is True  # the car starts anyway: stop it
+    assert sent == [True]
+
+
+@pytest.mark.asyncio
+async def test_a_slow_stop_does_not_undo_a_newer_start(monkeypatch):
+    """On, off, on again before the off is answered: the last one asked for stands."""
+    coordinator, vehicle = _climate_coordinator(monkeypatch, IDLE)
+    sent = _watching(coordinator)
+    await coordinator.async_start_climate(only_if_off=True)
+    stop = vehicle.stop_climate
+    answer = asyncio.Event()
+
+    async def slow_stop():
+        await answer.wait()
+        return await stop()
+
+    vehicle.stop_climate = slow_stop
+    stopping = asyncio.create_task(coordinator.async_stop_climate(only_if_on=True))
+    await asyncio.sleep(0)
+    await coordinator.async_start_climate(only_if_off=True)
+    answer.set()
+    await stopping
+
+    assert coordinator.is_climate_running
+    assert coordinator._check_early_stop(STARTING) is False  # the newer start is left alone
+    assert sent == []
