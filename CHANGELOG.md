@@ -11,6 +11,7 @@ Updating needs nothing: no entity IDs change.
 ### Added
 
 - **Battery preconditioning** switch and **Battery preconditioning status** sensor: start and stop the app's manual preconditioning for fast charging. Only on cars whose record says they offer it. Experimental: not yet tried on a car.
+- Settings entities for each saved charge location: **minimum charge level**, **amp limit** and, where the car offers it, **optimised charging**. Experimental: not yet tried on a car with a saved location.
 
 ## 0.7.4b6 (1 January)
 

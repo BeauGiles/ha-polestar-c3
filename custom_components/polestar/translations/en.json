@@ -234,6 +234,12 @@
       },
       "timer_target_temperature": {
         "name": "Timer target temperature"
+      },
+      "charge_location_minimum_soc": {
+        "name": "{location} minimum charge level"
+      },
+      "charge_location_amp_limit": {
+        "name": "{location} amp limit"
       }
     },
     "select": {
@@ -844,6 +850,9 @@
       },
       "battery_preconditioning": {
         "name": "Battery preconditioning"
+      },
+      "charge_location_optimised_charging": {
+        "name": "{location} optimised charging"
       }
     },
     "time": {

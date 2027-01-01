@@ -157,6 +157,8 @@ class Vehicle:
         self.supports_charge_locations: bool | None = None
         # The app shows its manual preconditioning button only when the car record says so.
         self.supports_manual_battery_preconditioning: bool | None = None
+        # The highest minimum charge level a saved location takes, when the car record gives one.
+        self.charge_location_min_soc_max: int | None = None
         self.supports_window_control: bool | None = None
         # Power tailgate open and close (car record, locks field 7); None until the record has been read.
         self.supports_tailgate_control: bool | None = None
@@ -240,6 +242,7 @@ class Vehicle:
             self.supports_manual_battery_preconditioning = bool(
                 car.charging.supports_remote_manual_fast_charging_battery_preconditioning
             )
+            self.charge_location_min_soc_max = car.charging.charge_locations_min_charge_level_max_limit or None
             self.supports_plug_and_charge = bool(
                 car.charging.plug_and_charge_pcid or car.charging.supports_plug_and_charge
             )
