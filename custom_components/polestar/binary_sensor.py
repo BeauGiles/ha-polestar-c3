@@ -78,6 +78,7 @@ BINARY_SENSORS: tuple[PolestarBinarySensorDescription, ...] = (
     ),
     PolestarBinarySensorDescription(
         key="alarm_triggered",
+        icon="mdi:alarm-light",
         translation_key="alarm_triggered",
         device_class=BinarySensorDeviceClass.PROBLEM,  # shows OK / Problem
         value_fn=lambda d: alarm_triggered(d.exterior),
@@ -187,9 +188,8 @@ BINARY_SENSORS: tuple[PolestarBinarySensorDescription, ...] = (
     ),
     PolestarBinarySensorDescription(
         key="tyre_warning",
+        icon="mdi:car-tire-alert",
         fetch_attr="tyre_warning",
-        icon_off="mdi:car-tire-alert",
-        icon_on="mdi:alert-circle",
         translation_key="tyre_warning",
         device_class=BinarySensorDeviceClass.PROBLEM,
         value_fn=lambda d: d.health.any_tyre_warning if d.health else None,
@@ -197,9 +197,8 @@ BINARY_SENSORS: tuple[PolestarBinarySensorDescription, ...] = (
     ),
     PolestarBinarySensorDescription(
         key="light_failure",
+        icon="mdi:car-light-alert",
         fetch_attr="light_warnings",
-        icon_off="mdi:car-light-alert",
-        icon_on="mdi:alert-circle",
         translation_key="light_failure",
         device_class=BinarySensorDeviceClass.PROBLEM,
         entity_category=EntityCategory.DIAGNOSTIC,
@@ -208,8 +207,7 @@ BINARY_SENSORS: tuple[PolestarBinarySensorDescription, ...] = (
     ),
     PolestarBinarySensorDescription(
         key="brake_fluid_problem",
-        icon_off="mdi:car-brake-fluid-level",
-        icon_on="mdi:alert-circle",
+        icon="mdi:car-brake-fluid-level",
         translation_key="brake_fluid_problem",
         device_class=BinarySensorDeviceClass.PROBLEM,
         entity_category=EntityCategory.DIAGNOSTIC,
@@ -217,11 +215,10 @@ BINARY_SENSORS: tuple[PolestarBinarySensorDescription, ...] = (
     ),
     PolestarBinarySensorDescription(
         key="engine_coolant_problem",
+        icon="mdi:coolant-temperature",
         # Health field 7 ("Engine coolant low"). Hidden when the car never reports a level.
         required_data=lambda d: d.health is None
         or d.health.engine_coolant_level_warning.name != "UNSPECIFIED",
-        icon_off="mdi:coolant-temperature",
-        icon_on="mdi:alert-circle",
         translation_key="engine_coolant_problem",
         device_class=BinarySensorDeviceClass.PROBLEM,
         entity_category=EntityCategory.DIAGNOSTIC,
@@ -229,11 +226,10 @@ BINARY_SENSORS: tuple[PolestarBinarySensorDescription, ...] = (
     ),
     PolestarBinarySensorDescription(
         key="washer_fluid_problem",
+        icon="mdi:wiper-wash",
         # Hidden when the car answers the health request but never reports a washer fluid level.
         required_data=lambda d: d.health is None
         or d.health.washer_fluid_level_warning.name != "UNSPECIFIED",
-        icon_off="mdi:wiper-wash",
-        icon_on="mdi:alert-circle",
         translation_key="washer_fluid_problem",
         device_class=BinarySensorDeviceClass.PROBLEM,
         value_fn=lambda d: _level_problem(d.health.washer_fluid_level_warning) if d.health else None,
@@ -246,9 +242,8 @@ BINARY_SENSORS: tuple[PolestarBinarySensorDescription, ...] = (
     ),
     PolestarBinarySensorDescription(
         key="service_required",
+        icon="mdi:car-wrench",
         fetch_attr="service_warning",
-        icon_off="mdi:car-wrench",
-        icon_on="mdi:alert-circle",
         translation_key="service_required",
         device_class=BinarySensorDeviceClass.PROBLEM,
         value_fn=lambda d: d.health.service_warning not in {ServiceWarning.UNSPECIFIED, ServiceWarning.NO_WARNING} if d.health else None,
