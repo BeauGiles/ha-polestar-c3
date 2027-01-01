@@ -72,9 +72,10 @@ def charging_status(battery: Any) -> str | None:
 CHARGING_BLIP_HOLD_SECONDS = 15
 
 
-# C3 battery field 32. Its real name isn't known, so the library leaves it unmapped. A Polestar 2 (22 Dec 2026) sent 1 or 3 in step with its charging power, about 1.4 or 4.3 kW at the same 6 A, over 14 AC sessions;
-# 1 also while plugged in and idle, and 4 while unplugged or away from home (likely DC). Read here rather than mapped, so
-# diagnostics keep recording the raw value.
+# C3 battery field 32: the number of charging phases (``chargingPhases`` where Volvo's backend sends names). A
+# Polestar 2 (22 Dec 2026) sent 1 or 3 in step with its charging power, about 1.4 or 4.3 kW at the same 6 A, over 14 AC
+# sessions; 1 also while plugged in and idle, and 4 while unplugged or away from home (likely DC). Neither app's schema
+# has it, so the library leaves it unmapped: read here, so diagnostics keep recording the raw value.
 _BATTERY_PHASES_FIELD = 32
 
 
