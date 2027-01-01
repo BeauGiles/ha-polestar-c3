@@ -14,6 +14,7 @@ from homeassistant.helpers.entity import EntityCategory
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from homeassistant.helpers.restore_state import RestoreEntity
 
+from .charge_location_entity import ChargeLocationEntity, async_add_charge_location_entities
 from .const import DOMAIN
 from .coordinator import PolestarCoordinator
 from .entity import OptimisticStateMixin, PolestarEntity, async_filter_supported_entities
@@ -106,6 +107,15 @@ async def async_setup_entry(
             entities.append(PolestarNumber(coordinator, desc))
         entities.append(PolestarTimerTemperatureNumber(coordinator))
         async_add_entities(async_filter_supported_entities(hass, coordinator, "number", entities))
+        async_add_charge_location_entities(
+            entry,
+            coordinator,
+            async_add_entities,
+            lambda location, coordinator=coordinator: (
+                PolestarChargeLocationMinSocNumber(coordinator, location),
+                PolestarChargeLocationAmpLimitNumber(coordinator, location),
+            ),
+        )
 
 
 class PolestarNumber(OptimisticStateMixin, PolestarEntity, RestoreEntity, NumberEntity):
@@ -243,3 +253,60 @@ class PolestarTimerTemperatureNumber(OptimisticStateMixin, PolestarEntity, Numbe
         except Exception:
             self._clear_optimistic()
             raise
+
+
+class PolestarChargeLocationMinSocNumber(ChargeLocationEntity, OptimisticStateMixin, PolestarEntity, NumberEntity):
+    """The level the car charges to straight away at a saved location, before following its schedule."""
+
+    _attr_translation_key = "charge_location_minimum_soc"
+    _attr_icon = "mdi:battery-arrow-up"
+    _attr_entity_category = EntityCategory.CONFIG
+    _attr_native_unit_of_measurement = PERCENTAGE
+    _attr_native_min_value = 0
+    _attr_native_step = 1
+
+    def __init__(self, coordinator: PolestarCoordinator, location: Any) -> None:
+        super().__init__(coordinator)
+        self._init_location(location, "minimum_soc")
+
+    @property
+    def native_max_value(self) -> float:
+        return float(getattr(self._vehicle, "charge_location_min_soc_max", None) or 100)
+
+    @property
+    def native_value(self) -> float | None:
+        location = self._location
+        return None if location is None else self._resolve_optimistic(location.minimum_soc)
+
+    async def async_set_native_value(self, value: float) -> None:
+        await self._async_change(int(value), minimum_soc=int(value))
+
+
+class PolestarChargeLocationAmpLimitNumber(ChargeLocationEntity, OptimisticStateMixin, PolestarEntity, NumberEntity):
+    """The charging current limit at a saved location; unknown while none is set."""
+
+    _attr_translation_key = "charge_location_amp_limit"
+    _attr_icon = "mdi:current-ac"
+    _attr_entity_category = EntityCategory.CONFIG
+    _attr_native_unit_of_measurement = UnitOfElectricCurrent.AMPERE
+    _attr_native_step = 1
+
+    def __init__(self, coordinator: PolestarCoordinator, location: Any) -> None:
+        super().__init__(coordinator)
+        self._init_location(location, "amp_limit")
+
+    @property
+    def native_min_value(self) -> float:
+        return float(self._vehicle.amp_limit_min or 6)
+
+    @property
+    def native_max_value(self) -> float:
+        return float(self._vehicle.amp_limit_max or 32)
+
+    @property
+    def native_value(self) -> float | None:
+        location = self._location
+        return None if location is None else self._resolve_optimistic(location.amp_limit or None)
+
+    async def async_set_native_value(self, value: float) -> None:
+        await self._async_change(int(value), amp_limit=int(value))

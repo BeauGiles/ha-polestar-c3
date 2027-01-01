@@ -15,10 +15,12 @@ from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from homeassistant.util import dt as dt_util
 
 from polestar_api.models.battery import ManualPreconditioningStatus
+from polestar_api.models.charge_location import OptimisedChargingType
 from polestar_api.models.common import Weekday
 
 from dataclasses import replace
 
+from .charge_location_entity import ChargeLocationEntity, async_add_charge_location_entities
 from .const import DOMAIN
 from .coordinator import PolestarCoordinator, PolestarVehicleData
 from .entity import OptimisticStateMixin, PolestarEntity, async_filter_supported_entities
@@ -126,6 +128,16 @@ async def async_setup_entry(
         if getattr(coordinator.vehicle, "max_climate_timers", None) == 1:
             entities.extend(_single_timer_switches(coordinator))
         async_add_entities(async_filter_supported_entities(hass, coordinator, "switch", entities))
+        async_add_charge_location_entities(
+            entry,
+            coordinator,
+            async_add_entities,
+            lambda location, coordinator=coordinator: (
+                (PolestarChargeLocationOptimisedSwitch(coordinator, location),)
+                if location.available_optimised_charging != OptimisedChargingType.UNAVAILABLE
+                else ()
+            ),
+        )
 
 
 class PolestarSwitch(OptimisticStateMixin, PolestarEntity, SwitchEntity):
@@ -314,3 +326,26 @@ class PolestarClimateTimerDaySwitch(PolestarEntity, SwitchEntity):
 
     async def async_turn_off(self, **kwargs: Any) -> None:
         await self.coordinator.async_edit_climate_timer(dt_util.now(), day=self._day, day_selected=False)
+
+
+class PolestarChargeLocationOptimisedSwitch(ChargeLocationEntity, OptimisticStateMixin, PolestarEntity, SwitchEntity):
+    """Optimised (smart) charging at a saved location, where the car offers it."""
+
+    _attr_translation_key = "charge_location_optimised_charging"
+    _attr_icon = "mdi:cash-clock"
+    _attr_entity_category = EntityCategory.CONFIG
+
+    def __init__(self, coordinator: PolestarCoordinator, location: Any) -> None:
+        super().__init__(coordinator)
+        self._init_location(location, "optimised_charging")
+
+    @property
+    def is_on(self) -> bool | None:
+        location = self._location
+        return None if location is None else self._resolve_optimistic(location.is_optimised_charging_enabled)
+
+    async def async_turn_on(self, **kwargs: Any) -> None:
+        await self._async_change(True, optimised_charging=True)
+
+    async def async_turn_off(self, **kwargs: Any) -> None:
+        await self._async_change(False, optimised_charging=False)

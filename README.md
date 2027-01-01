@@ -88,6 +88,7 @@ What works depends on the car, so this is listed by car platform. An entity is h
 | Start climate and charging schedule actions | ✅ | ◯ | ◯ |
 | Software update: schedule, install, cancel | ✅ | ◯ | ◯ |
 | Saved charge locations | ◯ | ◯ | ◯ |
+| Minimum charge level, amp limit and optimised charging at each saved location | ◯ | ◯ | ◯ |
 
 1. A Polestar 3 owner says the location updates only when parked.
 
@@ -103,8 +104,8 @@ The [features](#features) tables list what is read and controlled. By Home Assis
 | Binary sensor | Online, In use, Climate active, Plugged in, Charging, Charging schedule overridden, At charge location, doors, windows, bonnet, boot, charge port, and one for each warning |
 | Device tracker | Parked location; Location, once the car has reported a live position while driving |
 | Lock | Lock, Boot lock |
-| Switch | Climate, Charging, Charging schedule, Air purification, Battery preconditioning, Climate timer 1 to 8¹⁵, repeat weekly and days¹⁵ ¹⁶ |
-| Number | Target SoC, Charging amp limit, Climate target temperature, Timer target temperature¹⁵ |
+| Switch | Climate, Charging, Charging schedule, Air purification, Battery preconditioning, Climate timer 1 to 8¹⁵, repeat weekly and days¹⁵ ¹⁶, optimised charging per saved charge location |
+| Number | Target SoC, Charging amp limit, Climate target temperature, Timer target temperature¹⁵, minimum charge level and amp limit per saved charge location |
 | Select | Seat and steering wheel heating, Target SoC mode, timer heating and battery preconditioning¹⁵ |
 | Button | Flash lights, Horn, Lights and horn, Lock with reduced alarm, Refresh, and open and close for windows and boot |
 | Time | Charging schedule start and end, Climate timer departure time¹⁵ ¹⁶ |
@@ -237,7 +238,7 @@ The integration adds actions for what doesn't fit a single entity. Fields are in
 | `polestar.delete_climate_timer` | Delete a timer. | A **Climate timer** switch or timer calendar, or a `timer_id` with the car |
 
 - **Climate timers** need the climate timers option.
-- **Charge locations** need one saved in the Polestar app first, as the car's record doesn't say whether it supports them.
+- **Charge locations** need one saved in the Polestar app first, as the car's record doesn't say whether it supports them. Each saved location then gets its own settings entities. A renamed location keeps its old entity names until the integration is reloaded, and a deleted one's entities become unavailable.
 
 Using Claude, Gemini or Home Assistant Assist with the timers and climate: see [Using with an AI assistant](docs/ai-assistant.md), with a prompt to paste and an example script.
 
