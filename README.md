@@ -33,7 +33,7 @@ What works depends on the car, so this is listed by car platform. An entity is h
 **◯ is not a promise:** the integration supports the feature and that kind of car is likely to have it, but no owner has confirmed it. A [car report](https://github.com/BeauGiles/ha-polestar-c3/issues/new?template=car_report.yml) turns it into ✅.
 
 > [!IMPORTANT]
-> Polestar is moving newer cars to another backend, PCCS, which this integration doesn't support. It decides per car, so a Polestar 3 or 4 served over PCCS won't work at all. See [backends](docs/backends.md).
+> Polestar is moving newer cars to another backend, PCCS, which this integration doesn't support. It decides per car, so some cars (newer models such as the Polestar 3 and 4 in particular) **may** not work, or only partly. If yours doesn't, please [open a car report](https://github.com/BeauGiles/ha-polestar-c3/issues/new?template=car_report.yml) with the diagnostics. If setup fails, so there are no diagnostics to download, include the error from the Home Assistant log instead. See [backends](docs/backends.md).
 
 | Platform | Tested on |
 | --- | --- |
