@@ -95,6 +95,41 @@ class ChargerPowerStatus(IntEnum):
     FAULT = 5
 
 
+class ManualPreconditioningStatus(IntEnum):
+    """C3 Battery.ManualPreconditioningStatus: preconditioning the driver starts by hand before fast charging."""
+
+    UNSPECIFIED = 0
+    OFF = 1
+    PRECONDITIONING_FINISHED = 2
+    ON = 3
+    BATTERY_TEMPERATURE_OPTIMAL = 4
+    UNAVAILABLE = 5
+
+
+class ManualPreconditioningUnavailableReason(IntEnum):
+    UNSPECIFIED = 0
+    STATUS_FAULT = 1
+    CHARGING_IN_PROGRESS = 2
+    LOW_ENERGY = 3
+    PRECONDITIONING_PLANNED = 4
+    PRECONDITIONING_IN_PROGRESS = 5
+
+
+@dataclass(frozen=True)
+class ManualPreconditioning(ProtoMessage, schema={
+    1: "status",
+    2: "unavailable_reason",
+    3: "ending_at",
+    4: "started_at",
+}):
+    """C3 Battery.ManualPreconditioning (battery field 29). From the apps' descriptors; not yet seen from a car."""
+
+    status: ManualPreconditioningStatus = ManualPreconditioningStatus.UNSPECIFIED
+    unavailable_reason: ManualPreconditioningUnavailableReason = ManualPreconditioningUnavailableReason.UNSPECIFIED
+    ending_at: Timestamp | None = None
+    started_at: Timestamp | None = None
+
+
 @dataclass(frozen=True)
 class DischargeInfo(ProtoMessage, schema={
     1: "energy_available_kwh",
@@ -143,6 +178,7 @@ class Battery(ProtoMessage, schema={
     26: "charger_power_status",
     27: "discharge_info",
     28: "charging_status_v2",
+    29: "manual_preconditioning",
     30: "cold_battery_status",
 }):
     timestamp: Timestamp | None = None
@@ -174,6 +210,7 @@ class Battery(ProtoMessage, schema={
     discharge_info: DischargeInfo | None = None
     charging_status_v2: ChargingStatusV2 = ChargingStatusV2.UNSPECIFIED
     cold_battery_status: ColdBatteryStatus = ColdBatteryStatus.UNSPECIFIED
+    manual_preconditioning: ManualPreconditioning | None = None
 
     @property
     def is_charging(self) -> bool:

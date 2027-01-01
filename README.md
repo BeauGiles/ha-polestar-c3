@@ -78,6 +78,7 @@ What works depends on the car, so this is listed by car platform. An entity is h
 | Start and stop climate, target temperature | ✅ | ◯ | ◯ |
 | Seat and steering wheel heating | ➖ | ◯ | ◯ |
 | Start air purification | ✅ | ◯ | ◯ |
+| Start and stop battery preconditioning for fast charging, with status | ➖ | ◯ | ◯ |
 | Target SoC, charging amp limit | ✅ | ◯ | ◯ |
 | Target SoC mode (daily, long trip, custom) | ➖ | ◯ | ◯ |
 | Charging schedule, start and stop charging | ✅ | ◯ | ◯ |
@@ -98,11 +99,11 @@ The [features](#features) tables list what is read and controlled. By Home Assis
 
 | Platform | Entities |
 | --- | --- |
-| Sensor | Charge, range and charging; 12V battery level; climate; odometer, trips and consumption; service, service plan and tyres; software; location address, plus altitude, heading and speed on cars that send them; connection and last successful update; charge locations; weather; vehicle info, VIN and car images; last command and last charging error |
+| Sensor | Charge, range and charging; 12V battery level; climate; odometer, trips and consumption; service, service plan and tyres; software; location address, plus altitude, heading and speed on cars that send them; connection and last successful update; charge locations; battery preconditioning status; weather; vehicle info, VIN and car images; last command and last charging error |
 | Binary sensor | Online, In use, Climate active, Plugged in, Charging, Charging schedule overridden, At charge location, doors, windows, bonnet, boot, charge port, and one for each warning |
 | Device tracker | Parked location; Location, once the car has reported a live position while driving |
 | Lock | Lock, Boot lock |
-| Switch | Climate, Charging, Charging schedule, Air purification, Climate timer 1 to 8¹⁵, repeat weekly and days¹⁵ ¹⁶ |
+| Switch | Climate, Charging, Charging schedule, Air purification, Battery preconditioning, Climate timer 1 to 8¹⁵, repeat weekly and days¹⁵ ¹⁶ |
 | Number | Target SoC, Charging amp limit, Climate target temperature, Timer target temperature¹⁵ |
 | Select | Seat and steering wheel heating, Target SoC mode, timer heating and battery preconditioning¹⁵ |
 | Button | Flash lights, Horn, Lights and horn, Lock with reduced alarm, Refresh, and open and close for windows and boot |

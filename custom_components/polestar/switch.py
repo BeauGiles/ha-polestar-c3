@@ -14,6 +14,7 @@ from homeassistant.helpers.entity import EntityCategory
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from homeassistant.util import dt as dt_util
 
+from polestar_api.models.battery import ManualPreconditioningStatus
 from polestar_api.models.common import Weekday
 
 from dataclasses import replace
@@ -23,6 +24,7 @@ from .coordinator import PolestarCoordinator, PolestarVehicleData
 from .entity import OptimisticStateMixin, PolestarEntity, async_filter_supported_entities
 from .timer_slot import ClimateTimerSlotEntity
 from .utils import (
+    battery_preconditioning_attributes,
     charge_timer_active,
     climate_timer_label,
     climate_timer_name,
@@ -71,6 +73,21 @@ SWITCHES: tuple[PolestarSwitchDescription, ...] = (
         turn_off_fn=lambda c: c.async_stop_precleaning(),
         capability="precleaning",
         attrs_fn=lambda d: precleaning_attributes(d.precleaning),
+    ),
+    PolestarSwitchDescription(
+        key="battery_preconditioning",
+        fetch_attr="battery_preconditioning",
+        translation_key="battery_preconditioning",
+        icon="mdi:battery-heart-variant",
+        is_on_fn=lambda d: (
+            d.battery.manual_preconditioning.status == ManualPreconditioningStatus.ON
+            if d.battery and d.battery.manual_preconditioning
+            else None
+        ),
+        turn_on_fn=lambda c: c.async_start_battery_preconditioning(),
+        turn_off_fn=lambda c: c.async_stop_battery_preconditioning(),
+        capability="battery_preconditioning",
+        attrs_fn=lambda d: battery_preconditioning_attributes(d.battery),
     ),
     PolestarSwitchDescription(
         key="charging",
