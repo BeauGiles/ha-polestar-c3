@@ -23,7 +23,7 @@ For a dashboard, use [Volvo Car Card](https://github.com/BeauGiles/ha-volvo-card
 
 ## Supported cars
 
-Built and tested on an **Australian Polestar 2 (2026)**. The integration uses the C3 platform, the same one the Polestar app uses, so other Polestar cars on that platform should work, but features differ between models and not every model has been tested. The integration asks the car which features it supports and hides the rest, so a missing entity usually means the car doesn't offer it. For example, the Polestar 2 reports no tyre pressures, no average speed and no cold battery status.
+Built and tested on an **Australian Polestar 2 (2026)**. The integration uses the C3 platform, the same one the Polestar app uses, so other Polestar cars on that platform should work, but features differ between models and not every model has been tested. The integration asks the car which features it supports and hides the rest, so a missing entity usually means the car doesn't offer it. For example, the Polestar 2 reports no tyre pressures and no cold battery status.
 
 Reports of what works and what doesn't on your model are welcome. Please [open an issue](https://github.com/BeauGiles/ha-polestar-c3/issues).
 
@@ -31,9 +31,10 @@ Reports of what works and what doesn't on your model are welcome. Please [open a
 
 What works depends on the car, so this is listed by car platform. An entity is hidden when your car doesn't report the feature.
 
-✅ confirmed on a real car · ◯ expected, not yet confirmed · ⚠️ reported not working · ➖ the car doesn't have it or doesn't report it
-
-**◯ is not a promise:** the integration supports the feature and that kind of car is likely to have it, but no owner has confirmed it. A [car report](https://github.com/BeauGiles/ha-polestar-c3/issues/new?template=car_report.yml) turns it into ✅.
+- ✅ Confirmed on a real car
+- ◯ Expected, but no owner has confirmed it. A [car report](https://github.com/BeauGiles/ha-polestar-c3/issues/new?template=car_report.yml) turns it into ✅
+- ⚠️ Reported not working
+- ➖ The car doesn't have it or doesn't report it
 
 > [!IMPORTANT]
 > Polestar is moving newer cars to another backend, PCCS, which this integration doesn't support. It decides per car, so some cars (newer models such as the Polestar 3 and 4 in particular) **may** not work, or only partly. If yours doesn't, please [open a car report](https://github.com/BeauGiles/ha-polestar-c3/issues/new?template=car_report.yml) with the diagnostics. If setup fails, so there are no diagnostics to download, include the error from the Home Assistant log instead. See [backends](docs/backends.md).
@@ -44,53 +45,67 @@ What works depends on the car, so this is listed by car platform. An entity is h
 | SPA2 | No car report yet |
 | SEA | No car report yet |
 
+**SPA2 (Polestar 3) and SEA (Polestar 4):** no car reports yet, so they aren't in the table. Most features are expected to work. These cars may also have altitude, heading and speed, per-wheel tyre pressures, cold battery status, seat and steering wheel heating, climate timer temperature and heating, target SoC mode and battery preconditioning. A Polestar 4 may also have live location while driven and controls for one climate timer; a Polestar 3 owner says location updates only when parked.
+
 ### Read
 
-| Feature | CMA<br>Polestar 2 | SPA2<br>Polestar 3 | SEA<br>Polestar 4 |
-| --- | :---: | :---: | :---: |
-| State of charge, range, charging status, time to full charge | ✅ | ◯ | ◯ |
-| Charging power, current, voltage | ✅ | ◯ | ◯ |
-| Plugged in, charger connection and type | ✅ | ◯ | ◯ |
-| Parked location, with address | ✅ | ◯ | ◯ |
-| Live location while driven | ➖ | ➖¹ | ◯ |
-| Altitude, heading, speed | ➖ | ◯ | ◯ |
-| Doors, windows, bonnet, boot, central lock | ✅ | ◯ | ◯ |
-| Odometer, trip meters, average consumption | ✅ | ◯ | ◯ |
-| Average speed | ➖ | ◯ | ◯ |
-| Service and fluid warnings, light status, tyre warning | ✅ | ◯ | ◯ |
-| Per-wheel tyre pressures | ➖ | ◯ | ◯ |
-| 12V battery level (%) | ◯ | ◯ | ◯ |
-| Cold battery status, battery energy available | ➖ | ◯ | ◯ |
-| Cabin PM2.5, air purification status | ✅ | ◯ | ◯ |
-| Weather and outside air quality at the car | ✅ | ◯ | ◯ |
-| Software version and date installed | ✅ | ◯ | ◯ |
-| Service plan | ◯ | ◯ | ◯ |
-| Last successful update | ◯ | ◯ | ◯ |
+| Feature | CMA<br>Polestar 2 |
+| --- | :---: |
+| **Charging and battery** | |
+| State of charge, range, charging status, time to full charge | ✅ |
+| Charging power, current, voltage | ✅ |
+| Plugged in, charger connection and type | ✅ |
+| 12V battery level (%) | ➖ |
+| Cold battery status, battery energy available | ➖ |
+| **Location and trips** | |
+| Parked location, with address | ✅ |
+| Live location while driven | ➖ |
+| Altitude, heading, speed | ➖ |
+| Odometer, trip meters, average consumption | ✅ |
+| Average speed | ✅ |
+| **Body, service and software** | |
+| Doors, windows, bonnet, boot, central lock | ✅ |
+| Service and fluid warnings, light status | ✅ |
+| Tyre warning | ◯¹ |
+| Per-wheel tyre pressures | ➖ |
+| Software version and date installed | ✅² |
+| Service plan | ◯ |
+| Last successful update | ✅ |
+| **Climate and air** | |
+| Cabin PM2.5, air purification status | ✅ |
+| Weather and outside air quality at the car | ✅ |
 
 ### Control
 
-| Feature | CMA<br>Polestar 2 | SPA2<br>Polestar 3 | SEA<br>Polestar 4 |
-| --- | :---: | :---: | :---: |
-| Lock, unlock, boot lock | ✅ | ◯ | ◯ |
-| Open and close boot (power tailgate) | ✅ | ◯ | ◯ |
-| Flash lights and horn | ✅ | ◯ | ◯ |
-| Open and close all windows | ✅ | ◯ | ◯ |
-| Start and stop climate, target temperature | ✅ | ◯ | ◯ |
-| Seat and steering wheel heating | ➖ | ◯ | ◯ |
-| Start air purification | ✅ | ◯ | ◯ |
-| Start and stop battery preconditioning for fast charging, with status | ➖ | ◯ | ◯ |
-| Target SoC, charging amp limit | ✅ | ◯ | ◯ |
-| Target SoC mode (daily, long trip, custom) | ➖ | ◯ | ◯ |
-| Charging schedule, start and stop charging | ✅ | ◯ | ◯ |
-| Parking climate timers (opt in) | ✅ | ◯ | ◯ |
-| Climate timer temperature and heating (opt in) | ➖ | ◯ | ◯ |
-| Controls for a car with one climate timer | ➖ | ➖ | ◯ |
-| Start climate and charging schedule actions | ✅ | ◯ | ◯ |
-| Software update: schedule, install, cancel | ✅ | ◯ | ◯ |
-| Saved charge locations | ◯ | ◯ | ◯ |
-| Minimum charge level, amp limit and optimised charging at each saved location | ◯ | ◯ | ◯ |
+| Feature | CMA<br>Polestar 2 |
+| --- | :---: |
+| **Locks and body** | |
+| Lock, unlock, boot lock | ✅ |
+| Open and close boot (power tailgate) | ✅ |
+| Flash lights and horn | ✅ |
+| Open and close all windows | ✅ |
+| **Climate** | |
+| Start and stop climate | ✅ |
+| Climate target temperature | ➖³ |
+| Seat and steering wheel heating | ➖ |
+| Start air purification | ✅ |
+| Parking climate timers (opt in) | ✅ |
+| Controls for a car with one climate timer | ➖ |
+| Climate timer temperature and heating (opt in) | ➖ |
+| **Charging** | |
+| Target SoC, charging amp limit | ✅ |
+| Target SoC mode (daily, long trip, custom) | ➖ |
+| Charging schedule, start and stop charging | ✅ |
+| Start and stop battery preconditioning for fast charging, with status | ➖ |
+| Saved charge locations | ◯ |
+| Minimum charge level, amp limit and optimised charging at each saved location | ◯ |
+| **Actions and software** | |
+| Start climate and charging schedule actions | ✅ |
+| Software update: schedule, install, cancel | ✅ |
 
-1. A Polestar 3 owner says the location updates only when parked.
+1. Not yet seen to report on a Polestar 2. The car may show a tyre warning on its own screen that never reaches Home Assistant, so **Tyre warning** being off doesn't prove the tyres are fine.
+2. Date installed not yet seen on a Polestar 2. It's expected after the car's first over-the-air update.
+3. A Polestar 2 ignores the temperature and always uses 22°C.
 
 For how this compares with Volvo C3, see [Polestar C3 and Volvo C3](docs/compared-to-volvo.md).
 
@@ -269,7 +284,7 @@ Since late November 2026 some Polestar ID accounts are asked for one more step a
 Polestar 3 and 4 use the same platform and should work; several of the fixes taken from upstream were checked on a Polestar 4. [Open an issue](https://github.com/BeauGiles/ha-polestar-c3/issues/new/choose) with **Car report** to add yours.
 
 **An entity is missing, or says "Disabled by integration".**
-The integration hides entities for features the car says it doesn't have, or that it never sends data for (for example tyre pressures on a car without TPMS, or the climate settings on a car without rear seat settings). The Polestar 2 sends no average speed and no cold battery status. These are disabled, not deleted, and come back by themselves if the car starts sending the data.
+The integration hides entities for features the car says it doesn't have, or that it never sends data for (for example tyre pressures on a car without TPMS, or the climate settings on a car without rear seat settings). The Polestar 2 sends no cold battery status. These are disabled, not deleted, and come back by themselves if the car starts sending the data.
 
 **A command failed.**
 Polestar refuses a command in some situations, for example when the car is offline, being driven, or already busy. The error in Home Assistant says which, where Polestar tells us. Try again in a few minutes.
