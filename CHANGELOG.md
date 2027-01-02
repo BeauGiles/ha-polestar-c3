@@ -4,73 +4,34 @@ All notable changes to Polestar C3 (domain `polestar`), the Home Assistant integ
 
 Dates are 2026.
 
-## 0.7.4b7 (2 January)
+## 0.7.4 (2 January)
 
-Updating needs nothing: no entity IDs change.
+Everything since 0.7.3, gathered from the 0.7.4 betas.
 
-### Added
-
-- **Battery preconditioning** switch and **Battery preconditioning status** sensor: start and stop the app's manual preconditioning for fast charging. Only on cars whose record says they offer it. Experimental: not yet tried on a car.
-- Settings entities for each saved charge location: **minimum charge level**, **amp limit** and, where the car offers it, **optimised charging**. Experimental: not yet tried on a car with a saved location.
-
-## 0.7.4b6 (1 January)
-
-Updating needs nothing: no entity IDs change.
-
-### Fixed
-
-- Turning the climate off a moment after turning it on now stops it. The stop could be skipped while the start was still being sent, leaving the climate running.
-- Turning the climate off and straight back on now leaves it on, even when the car answers the off last.
-- The **Climate** switch keeps showing what you chose while the car catches up (up to about 2 minutes), instead of the old state.
-
-## 0.7.4b5 (1 January)
-
-Updating needs nothing: no entity IDs change.
+**Before you update:** **Location** is now only added for a car that reports a live position while it is driven. Other cars keep **Parked location**, and their **Location** entity is removed. **Update dashboards, automations and scripts that use it** to use **Parked location**. A car that does report a live position gets **Location** back, under the same entity ID, during its next drive of a few minutes.
 
 ### Added
 
-- **Last successful update** sensor (diagnostic): when a poll last got an answer. It moves on even when nothing changed, and stays readable while polls fail. Off by default, as it changes on every poll: enable it on the car's device page.
-- **12V battery level** sensor (diagnostic, %) for cars that send a charge level. It is hidden on cars that don't. Experimental: the field comes from community testing, with thanks to [hugo-nz](https://github.com/hugo-nz).
+- **Zone only location** option, off by default: Home Assistant is told which zone the car is in and never where it is. Location trackers have no latitude or longitude, **Location address** shows the zone's name or Away with no address lookup, and charge location attributes lose their coordinates. Needs Home Assistant 2026.6 or newer. See the [README](README.md).
+- **Look up address** option: whether the car's position is sent to OpenStreetMap to show its street address. Off for new setups; existing setups keep the lookup on.
+- **Location address** has a `parked_since` attribute: when the car parked there. It is left out while the car is driven.
+- **Last successful update** sensor (diagnostic, off by default): when a poll last got an answer, even if nothing changed.
+- **12V battery level** sensor (diagnostic, experimental) for cars that send a charge level. The field comes from community testing, with thanks to [hugo-nz](https://github.com/hugo-nz).
+- **Battery preconditioning** switch and status sensor (experimental), on a car whose record says it offers manual preconditioning.
+- Settings entities for each saved charge location (experimental): **minimum charge level**, **amp limit** and, where the car offers it, **optimised charging**.
 
 ### Changed
 
-- Warning sensors (Washer fluid, Brake fluid, Engine coolant low, Service required, Tyre warning and Light status) keep their own icon while on, instead of a generic alert circle. **Alarm triggered** has its own icon.
-
-## 0.7.4b4 (29 December)
-
-Updating needs nothing: no entity IDs change.
-
-### Added
-
-- **Location address** has a `parked_since` attribute: when the car parked there. It is left out while the car is driven. The car card shows it as "Parked since".
-
-## 0.7.4b3 (29 December)
-
-**Location** is removed for cars that report only where they parked, so check anything that uses it. The address lookup stays on for existing setups.
-
-### Changed
-
-- **Location** is now only added for a car that reports a live position while it is driven. Other cars have **Parked location** alone, and their **Location** entity is removed on update. **Update dashboards, automations and scripts that use it** to use **Parked location**. A car that does report a live position gets **Location** back, under the same entity ID, during its next drive of a few minutes.
-
-### Added
-
-- **Look up address** option, off for new setups: whether the car's position is sent to OpenStreetMap to show its street address. With it off, **Location address** shows the zone's name or Away. Existing setups keep the lookup on.
-
-## 0.7.4b2 (28 December)
-
-Updating needs nothing: no entity IDs change.
+- Warning sensors keep their own icon while on, instead of a generic alert circle.
 
 ### Fixed
 
 - Saving the options, or otherwise reloading the integration, no longer leaves it failing to load with `module 'custom_components.polestar.time' has no attribute 'time'`.
+- Turning the climate off a moment after turning it on now stops it.
+- Turning the climate off and straight back on now leaves it on.
+- The **Climate** switch keeps showing what you chose while the car catches up (up to about 2 minutes), instead of the old state.
 
-## 0.7.4b1 (28 December)
-
-Updating needs nothing: no entity IDs change.
-
-### Added
-
-- **Zone only location** option, off by default: Home Assistant is told which zone the car is in and never where it is. Location trackers have no latitude or longitude, **Location address** shows the zone's name or Away with no address lookup, and charge location attributes lose their coordinates. Needs Home Assistant 2026.6 or newer. See the README.
+Experimental features haven't been tried on a car that has them. If yours does, please send a [car report](https://github.com/BeauGiles/ha-polestar-c3/issues/new?template=car_report.yml).
 
 ## 0.7.3 (26 December)
 
