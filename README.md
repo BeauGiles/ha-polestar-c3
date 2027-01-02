@@ -86,12 +86,12 @@ What works depends on the car, so this is listed by car platform. An entity is h
 | Open and close all windows | ✅ |
 | **Climate** | |
 | Start and stop climate | ✅ |
-| Climate target temperature | ➖³ |
-| Seat and steering wheel heating | ➖ |
+| Choose the climate temperature³ | ➖ |
+| Choose seat and steering wheel heating³ | ➖ |
 | Start air purification | ✅ |
-| Parking climate timers (opt in) | ✅ |
+| Parking climate timers: times and days (opt in)³ | ✅ |
 | Controls for a car with one climate timer | ➖ |
-| Climate timer temperature and heating (opt in) | ➖ |
+| Choose a climate timer's temperature and heating (opt in)³ | ➖ |
 | **Charging** | |
 | Target SoC, charging amp limit | ✅ |
 | Target SoC mode (daily, long trip, custom) | ➖ |
@@ -105,7 +105,7 @@ What works depends on the car, so this is listed by car platform. An entity is h
 
 1. Not yet seen to report on a Polestar 2. The car may show a tyre warning on its own screen that never reaches Home Assistant, so **Tyre warning** being off doesn't prove the tyres are fine.
 2. Date installed not yet seen on a Polestar 2. It's expected after the car's first over-the-air update.
-3. A Polestar 2 ignores the temperature and always uses 22°C.
+3. A Polestar 2 always uses 22°C and ignores a chosen temperature. You can't choose seat or steering wheel heating either, but climate and timers still work.
 
 For how this compares with Volvo C3, see [Polestar C3 and Volvo C3](docs/compared-to-volvo.md).
 
