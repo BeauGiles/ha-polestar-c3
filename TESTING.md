@@ -47,3 +47,5 @@ Features move here, with the car and month, once confirmed. Then their 🧪 come
 - Charging current's `phases` on single-phase AC (1, on a 10 A portable charger): checked on a Volvo XC40 with [Volvo C3](https://github.com/BeauGiles/ha-volvo-c3), Jan 2027.
 - Charging current's `phases` on three-phase AC (3, on an 11 kW charger): Polestar 2, Jan 2027
 - A climate command right after its opposite (the Climate switch tapped on then off, and off then on, 2 seconds apart; the car ended up as last asked and the switch never flipped back): XC40 with Volvo C3 0.6.6b6 and Polestar 2 with Polestar C3 0.7.4b6, Jan 2027
+- Start and stop charging (the Charging switch, with the car waiting on its schedule): Polestar 2 with Polestar C3 0.7.4b7, Jan 2027
+- Last successful update: Polestar 2, Jan 2027
