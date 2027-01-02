@@ -452,9 +452,9 @@ def battery_preconditioning_attributes(battery: Any) -> dict[str, Any]:
 
 
 def updated_at_attributes(millis: Any, source: Any = "") -> dict[str, Any]:
-    """{"updated_at": ISO time, "changed_by": "mapp"} for a chronos setting, leaving out what isn't sent.
+    """{"updated_at": ISO time, "changed_by": "RCS"} for a chronos setting, leaving out what isn't sent.
 
-    ``changed_by`` is the backend's source of the last change: ``mapp`` (the app) or ``car``.
+    ``changed_by`` is the backend's source of the last change: ``RCS`` (sent remotely: the app or Home Assistant) or ``car``.
     """
     attrs: dict[str, Any] = {}
     if isinstance(millis, int) and millis > 0:
